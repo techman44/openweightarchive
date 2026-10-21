@@ -4,17 +4,21 @@ import { repository } from '../../lib/server/store';
 import { env } from 'cloudflare:workers';
 import type { Claim, Draft } from '../../lib/server/records';
 export const prerender = false;
+const publications=(await env.OWA_DB.prepare('SELECT * FROM post_publications ORDER BY published_at DESC').all<{slug:string;title:string;tag:string;body:string}>()).results;
+const keys=(await env.OWA_DB.prepare('SELECT key_hash,label,created_at,last_used_at,revoked_at FROM ingest_keys').all<{key_hash:string;label:string;created_at:string;last_used_at:string|null;revoked_at:string|null}>()).results;
 let claims: Claim[] = [];
 let drafts: Draft[] = [];
 let unavailable = false;
 try {
   const store = await repository(env);
-  [claims, drafts] = await Promise.all([store.listClaims(), store.listDrafts()]);
+  claims = await store.listClaims();
+  const stored = await env.OWA_DB.prepare("SELECT id,created_at,'posts' AS collection,data_json FROM posts WHERE id NOT IN (SELECT post_id FROM post_publications) UNION ALL SELECT id,created_at,'models',data_json FROM models UNION ALL SELECT id,created_at,'benchmarks',data_json FROM benchmark_runs").all<{id:string;created_at:string;collection:Draft['input']['collection'];data_json:string}>();
+  drafts = stored.results.map(row=>({id:row.id,createdAt:row.created_at,input:{collection:row.collection,data:JSON.parse(row.data_json)}}));
 }
 catch { unavailable = true; Astro.response.status = 503; }
 ---
 <Layout title="Editorial desk" noindex>
-  <header class="page-intro"><p class="eyebrow">Private / Editorial desk</p><h1>Admin stub.</h1><p class="lead">Review submitted claims and save structured drafts. Publication remains a reviewed content change and rebuild.</p></header>
+  <header class="page-intro"><p class="eyebrow">Private / Editorial desk</p><h1>Editorial desk</h1><p class="lead">Publish journal entries, edit existing posts and revoke upload access. Basic authentication is required.</p></header>
   {unavailable ? <p class="notice">Archive storage is unavailable. Check the database binding and migrations before continuing.</p> : <>
     <p class="notice">{claims.length} claims · {drafts.length} drafts. Verification is not connected. No administrative action can award verified status.</p>
     <section class="section"><div class="section-heading"><h2>Claim queue.</h2></div>
@@ -27,6 +31,9 @@ catch { unavailable = true; Astro.response.status = 503; }
     <section class="section"><div class="section-heading"><h2>Save an editorial draft.</h2></div><form class="stack reading" style="margin-left: 0" data-admin-form data-kind="draft" action="/api/admin/drafts" method="post"><label>Collection<select name="collection"><option value="models">Models</option><option value="benchmarks">Benchmarks</option><option value="posts">Posts</option></select></label><label>Record JSON<textarea class="mono" name="data" rows="12" required spellcheck="false" aria-describedby="draft-help"></textarea></label><p class="help" id="draft-help">Use the matching collection schema from the repository. Post drafts include slug and body. Drafts stay private until an editor publishes reviewed content.</p><div><button type="submit" disabled>Save draft</button></div><p class="form-result" role="status" tabindex="-1"></p></form></section>
     {drafts.length > 0 && <section class="section stack"><h2>Stored drafts.</h2>{drafts.slice().reverse().map((draft) => <details><summary>{draft.input.collection} / {draft.input.data.slug} · {draft.createdAt}</summary><pre>{JSON.stringify(draft.input.data, null, 2)}</pre></details>)}</section>}
   </>}
+  <section class="section"><h2>Publish a journal entry</h2><p class="help">Markdown supports paragraphs, headings and lists. Reusing a slug edits the published entry.</p><form class="stack" data-admin-form data-kind="publish" action="/api/admin/publish" method="post"><label>Slug<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"/></label><label>Title<input name="title" required maxlength="300"/></label><label>Tag<select name="tag"><option>news</option><option>methodology</option><option>postmortem</option></select></label><label>Markdown<textarea name="body" rows="12" required maxlength="30000"></textarea></label><button type="submit" disabled>Publish</button><p class="form-result" role="status" tabindex="-1"></p></form></section>
+  <section class="section"><h2>Edit published entries</h2>{publications.map(p=><details><summary>{p.title}</summary><form class="stack" data-admin-form data-kind="publish" action="/api/admin/publish" method="post"><input type="hidden" name="slug" value={p.slug}/><label>Title<input name="title" value={p.title} required/></label><label>Tag<select name="tag">{['news','methodology','postmortem'].map(t=><option selected={p.tag===t}>{t}</option>)}</select></label><label>Markdown<textarea name="body" rows="12" required>{p.body}</textarea></label><button disabled type="submit">Save published changes</button><p class="form-result" role="status" tabindex="-1"></p></form></details>)}</section>
+  <section class="section"><h2>Ingest keys</h2>{keys.map(k=><div class="notice"><strong>{k.label}</strong><p class="mono">Created {k.created_at} · Last used {k.last_used_at??'never'} · {k.revoked_at?'revoked':'active'}</p>{!k.revoked_at&&<form data-admin-form data-kind="revoke" action="/api/admin/revoke-key" method="post"><input type="hidden" name="key_hash" value={k.key_hash}/><button type="submit" disabled>Revoke {k.label}</button><p class="form-result" role="status" tabindex="-1"></p></form>}</div>)}</section>
   <noscript><p class="notice">Use the JSON API to save reviews and drafts, or enable JavaScript for these forms.</p></noscript>
 </Layout>
 <script>

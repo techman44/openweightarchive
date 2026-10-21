@@ -1,28 +1,33 @@
 ---
-import { getCollection } from 'astro:content';
 import Layout from '../layouts/Layout.astro';
-import Register from '../components/Register.astro';
-import { registerRows } from '../../lib/register';
-const [models, benchmarks] = await Promise.all([getCollection('models'), getCollection('benchmarks')]);
-const rows = registerRows(benchmarks.map(entry => entry.data), models.map(entry => entry.data));
-const fastest = Math.max(...rows.filter(row => row.unit === 'tok/s' && row.score !== null).map(row => row.score!));
-const metrics = [
-  { value: String(models.length).padStart(2, '0'), label: 'Models tracked', note: '2 measured engine arms' },
-  { value: String(benchmarks.length).padStart(2, '0'), label: 'Benchmark runs', note: 'Archived suite records' },
-  { value: '00', label: 'Verified submissions', note: 'Community intake / none' },
-  { value: fastest.toFixed(1), label: 'Fastest tok/s', note: 'Structured / median of 3' },
-  { value: '—', label: 'HLE frontier', note: '2,158q / nightly scheduled' },
-];
-const queue = ['TensorFold 512K', 'Qwen3.8-27B NVFP4', 'Muse Glimmer 30B', 'Nemotron 3.5 Lightning', 'Nemotron 3.5 Bolt', 'Nemotron 3.5 SuperVL', 'GLM-5.3-Flash', 'gpt-oss-120b', 'Qwen3.5-35B-A3B'];
+import {env} from 'cloudflare:workers';
+import {leaderboard,suites,verifications} from '../../lib/server/leaderboard';
+export const prerender=false;
+const data=await leaderboard(env.OWA_DB,Astro.url.searchParams);
+const p=Astro.url.searchParams;
+const tab=(suite:string)=>{const q=new URLSearchParams(p);q.set('suite',suite);return `/?${q}`;};
+const counts=await env.OWA_DB.prepare('SELECT (SELECT COUNT(*) FROM leaderboard_models) AS models,(SELECT COUNT(*) FROM leaderboard_runs) AS runs,(SELECT MAX(score) FROM metrics WHERE json_extract(extra_json,\'$.unit\')=\'tok/s\') AS speed,(SELECT COUNT(*) FROM leaderboard_runs WHERE verification=\'verified\') AS verified').first<Record<string,number>>();
 ---
-<Layout title="Register">
-  <h1 class="sr-only">Model measurement register</h1>
-  <section class="kpi-strip" aria-label="Collection metrics">{metrics.map(metric => <div class="kpi"><span class="kpi-value">{metric.value}</span><span class="kpi-label">{metric.label}</span><span class="kpi-note">{metric.note}</span></div>)}</section>
-  <section id="register" class="register-section" aria-labelledby="register-title">
-    <div class="register-heading"><h2 id="register-title">Register</h2><span class="mono muted">ct-bench / snapshot 2026-10-21</span></div>
-    <p class="notice">Operator-verified measurements, not independent replication. Classics: partial coverage; coding and ARC re-running at 8,192 tokens. Speed summaries supplied by operator; source logs linked where available.</p>
-    <Register rows={rows} />
-  </section>
-  <section class="section" aria-labelledby="queue-title"><div class="register-heading"><h2 id="queue-title">Evaluation queue</h2><span class="muted">No scores until completed</span></div><ul class="queue-list">{queue.map(name => <li><span>{name}</span><span class="status">queued</span><span class="mono muted">—</span></li>)}</ul>
-  <p class="help">HLE / 2,158 questions / text-only. Nightly schedule begins 21 October; no completed frontier score published.</p></section>
+<Layout title="Leaderboard">
+<section class="kpi-strip" aria-label="Database metrics">{[['Models tracked',counts?.models],['Recorded runs',counts?.runs],['Operator-verified runs',counts?.verified],['Fastest tok/s',counts?.speed??'—'],['Queued models',data.queue.length]].map(([label,value])=><div class="kpi"><span class="kpi-value">{value}</span><span class="kpi-label">{label}</span><span class="kpi-note">Live database</span></div>)}</section>
+<section class="register-section">
+<div class="register-heading"><h1>Model leaderboard</h1><a href={`/api/v1/leaderboard?${p}`}>JSON ↗</a></div>
+<p class="notice">Ranked engine / hardware arms, not universal model rankings. Fixed task baskets; missing coverage is never zero. Verified means operator-verified, not independent replication. <a href="/journal/methodology">Methodology</a></p>
+<nav class="suite-tabs" aria-label="Benchmark suites">{suites.map(s=><a href={tab(s)} aria-current={data.suite===s?'page':undefined}>{s==='hle'?'HLE':s.charAt(0).toUpperCase()+s.slice(1)}</a>)}</nav>
+<form method="get" class="register-tools">
+<input type="hidden" name="suite" value={data.suite}/>
+<label>Search model / engine<input type="search" name="q" value={p.get('q')??''}/></label>
+<label>Hardware<select name="hardware"><option value="">All hardware</option>{data.hardware.map(h=><option selected={p.get('hardware')===h}>{h}</option>)}</select></label>
+<label>Verification<select name="verification"><option value="">All provenance</option>{verifications.map(v=><option selected={p.get('verification')===v}>{v}</option>)}</select></label>
+<label>Sort<select name="sort">{[['score-desc','Score ↓'],['score-asc','Score ↑'],['name','Model A–Z']].map(([value,label])=><option value={value} selected={p.get('sort')===value}>{label}</option>)}</select></label><button type="submit">Apply view</button><a href="/">Reset</a>
+</form>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Ranked model measurements"><table>
+<caption>{data.methodology} Required tasks: {data.required_tasks.join(', ')}. n is the sum of task sample counts, not an independent composite sample size.</caption>
+<thead><tr><th>Rank</th><th>Model</th><th>Engine / hardware</th><th class="numeric">{data.suite} ({data.unit})</th><th class="numeric">n</th><th>Coverage</th><th>Verification</th><th>Evidence</th></tr></thead>
+<tbody>{data.rows.map(row=><tr class="record-row"><td class="mono">{row.rank??'—'}</td><th><a href={`/models/${row.slug}`}>{row.name}</a></th><td>{row.engine}<span class="cell-sub">{row.hardware}</span></td><td class="score numeric">{row.score?.toFixed(2)??'—'}</td><td class="numeric">{row.n.toLocaleString()}</td><td class="mono">{row.coverage}</td><td><span class={`status ${row.verification}`}>{row.verification}</span></td><td><details class="run-details"><summary>Inspect tasks</summary>{row.metrics.map(m=><div class="evidence-task"><strong>{m.task} / {m.metric}</strong><p class="mono">{m.score.toFixed(2)} {JSON.parse(m.extra_json).unit} · n={m.n}{m.stderr!==null?` · SE ${m.stderr}`:''}</p><p class="help">{m.recorded_at}</p><pre>{JSON.stringify(JSON.parse(m.config_json),null,2)}</pre><a href={`/api/v1/runs/${m.run_id}`}>Raw run JSON</a>{m.evidence_url&&<> · <a href={m.evidence_url}>Evidence</a></>}</div>)}</details></td></tr>)}</tbody>
+</table>{!data.rows.length&&<p class="empty-state">No completed results match this view. Code and HLE remain unscored; change the suite or filters.</p>}</div>
+</section>
+<section class="section"><div class="register-heading"><h2>Evaluation queue</h2><span class="muted">No runs / no fabricated scores</span></div><ul class="queue-list">{data.queue.map(m=><li><a href={`/models/${m.slug}`}>{m.name}</a><span class="status">queued</span><span class="mono">—</span></li>)}</ul></section>
 </Layout>
+<style>.suite-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:24px;border-bottom:1px solid var(--hairline)}.suite-tabs a{padding:10px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent}.suite-tabs a[aria-current]{border-color:var(--blue);color:var(--text)}.community{color:var(--blue)}.evidence-task{padding-block:12px}.run-details[open]{max-height:360px;overflow:auto}.register-tools label{min-width:0}h1{font-size:22px}</style>
+<script>document.querySelectorAll<HTMLSelectElement>('.register-tools select').forEach(select=>select.addEventListener('change',()=>select.form?.requestSubmit()));</script>

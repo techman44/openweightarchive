@@ -1,0 +1,9 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import {env} from 'cloudflare:workers';
+import {markdown,type Post} from '../../../lib/server/journal';
+export const prerender=false;
+const post=await env.OWA_DB.prepare('SELECT * FROM post_publications WHERE slug=?').bind(Astro.params.slug).first<Post>();
+if(!post)Astro.response.status=404;
+---
+<Layout title={post?.title??'Entry not found'}><header class="page-intro"><a href="/journal">← Journal</a><p class="eyebrow">{post?.tag} / {post?.published_at.slice(0,10)}</p><h1>{post?.title??'Entry not found'}</h1></header>{post&&<article class="reading prose" set:html={markdown(post.body)}/>}</Layout>

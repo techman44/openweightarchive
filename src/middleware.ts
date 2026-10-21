@@ -18,7 +18,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return response;
   }
   const response = await next();
-  if (path.startsWith('/api/') || path.startsWith('/_server-islands/')) {
+  if ((path.startsWith('/api/') || path.startsWith('/_server-islands/')) && !response.headers.has('Cache-Control')) {
     response.headers.set('Cache-Control', 'no-store');
   } else if (response.headers.get('Content-Type')?.includes('text/html') && !response.headers.has('Cache-Control')) {
     response.headers.set('Cache-Control', 'public, max-age=60, must-revalidate');

@@ -1,0 +1,9 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import {env} from 'cloudflare:workers';
+import {posts} from '../../../lib/server/journal';
+export const prerender=false;
+const all=await posts(env.OWA_DB);
+const tag=Astro.url.searchParams.get('tag');
+---
+<Layout title="Journal"><header class="page-intro"><p class="eyebrow">News / methods / postmortems</p><h1>Journal</h1><p class="lead">Notes from the measurement record.</p></header><nav class="register-tools"><a href="/journal">All entries</a>{['news','methodology','postmortem'].map(t=><a href={`/journal?tag=${t}`}>{t}</a>)}</nav><div class="post-grid">{all.filter(p=>!tag||p.tag===tag).map(post=><article class="post-card"><p class="eyebrow">{post.tag}</p><h3><a href={`/journal/${post.slug}`}>{post.title}</a></h3><p>{post.body.split('\n\n')[0]}</p><time>{post.published_at.slice(0,10)}</time></article>)}</div></Layout>

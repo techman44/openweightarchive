@@ -1,164 +1,90 @@
-# OpenWeightArchive
+# OpenWeightArchive — leaderboard v3
 
-Cloudflare Workers scaffold for **openweightarchive.com**: a dark, editorial model archive built with Astro, plain CSS and native browser scripts. This implements [BRIEF.md](BRIEF.md); it is not a production benchmark verification service.
+A database-backed LLM leaderboard on Astro 7, Cloudflare Workers, D1 and R2. The graphite palette, left rail, mono numerals, KPI tiles and evidence disclosures come from `design-v2`. The product is now the ranked table, not a static register.
 
-The design-v2 register contains real DeepSeek-V4.1-Flash-1017 measurements across styles01 and MiaAI kit engine arms. Source provenance, missing fields and partial/rerunning states are explicit. Community submissions remain unverified claims. Fictional examples live under tests/fixtures only. See docs/BENCHMARK-DATA.md for evidence and preview deployment details.
+Preview: https://openweightarchive-v3.dean-mcintosh.workers.dev
 
-## Local development
+## Run and verify
 
-Use Node **22.22.0 or newer** (Node 24 recommended) and npm 9.6 or newer.
+Node >=22.22.0; dependencies are locked. No new runtime dependencies were added.
 
 ```sh
 npm ci
-npm run db:migrate:local
+npx wrangler d1 migrations apply owa-cms --local
 npm run dev
-```
-
-Open `http://localhost:4321`. Astro runs in the local Workers runtime; `OWA_DB` uses local SQLite and `OWA_MEDIA` uses local R2 emulation. These commands require no Cloudflare credentials and do not access remote resources. Local data lives under ignored `.wrangler/state/`. The all-zero D1 ID in `wrangler.jsonc` is a deliberate deployment placeholder and works for local emulation.
-
-To exercise private functionality locally:
-
-```sh
-cp .dev.vars.example .dev.vars
-openssl rand -hex 32
-openssl rand -hex 32
-```
-
-Put the two different random values into `ADMIN_PASSWORD` and `SUBMISSION_SECRET` in `.dev.vars`. Both need at least 32 characters. The username defaults to `archivist` in `wrangler.jsonc`; use a username without a colon. Never commit secret files. Restart the dev server after changing runtime configuration. Open `/admin` and use the browser's Basic-auth prompt.
-
-| Binding / variable | Purpose |
-| --- | --- |
-| `OWA_DB` | D1 database `owa-cms`; required for production persistence |
-| `OWA_MEDIA` | R2 bucket `owa-media`; reserved for future evidence/media uploads |
-| `ADMIN_USERNAME` | Basic-auth username; defaults to `archivist` |
-| `ADMIN_PASSWORD` | Random Worker secret; missing/short disables admin |
-| `SUBMISSION_SECRET` | Independent Worker HMAC secret; missing/short disables intake |
-
-Server code reads bindings and secrets at request time from `cloudflare:workers`. The build does not need secrets. `npm run cf:types` regenerates binding declarations after config changes. Runtime binding types are imported individually so Workers' HTMLRewriter types do not collide with browser DOM types.
-
-For development without D1, use **`npm run dev:json`**. This explicit Node/Vite development configuration loads `.dev.vars` and `.env`, and uses `./data/archive.json` (override `DATA_DIR` in `.env`). Keep that directory private and run one dev process against it. `repository()` selects D1 whenever present; it dynamically imports the JSON implementation only under `import.meta.env.DEV`. A failed D1 operation never falls back to a file. The production build removes the file-storage branch and returns 503 if D1 is absent.
-
-## Build, run and verify
-
-```sh
 npm run check
 npm test
 npm run build
-npm run test:smoke
-npm run preview
 ```
 
-The build validates JSON Schemas and content collections, emits prerendered public pages in `dist/client`, and bundles the Worker in `dist/server`. `npm run check` runs `astro check`. `npm run preview` (also `npm start`) serves the build locally using Workers emulation; it is not a production server command. The `workerd` override pins the local runtime to `1.20261021.1`, which supports the configured compatibility date; the adapter's transitive runtime was older. Review that override when upgrading Wrangler/the adapter.
+D1 is required for the leaderboard and journal. `dev:json` is only a legacy claims/drafts development path, not a replacement leaderboard backend. Tests use disposable local D1 databases; they do not mutate remote records. Tests exercise upload authentication, validation, atomic rollback, batch writes, ranking, revocation, quotas and the original claims workflow. The legacy `test:smoke` script targets the pre-v3 static scaffold; use the automated D1 integration suite plus live route checks for this branch.
 
-Tests use Node's built-in runner plus local D1 emulation to check concurrent quotas, duplicates, immutable claims, review rollback and all draft tables. The smoke test applies migrations in a temporary local database, starts the built Worker with generated test secrets, checks public pages/cache headers, server islands, protected APIs and persistence across a restart, then removes its temporary state. It does not use your `.dev.vars`, local development database, or submitted endpoints.
+## Safe preview deployment
 
-## Deploy to Cloudflare Workers
-
-The only production target is **Cloudflare Workers with Workers Static Assets, D1 and R2**. No standalone Node process, local persistent volume, reverse proxy or Cloudflare Pages deployment is required.
-
-Before the first deploy:
-
-1. Ensure D1 database `owa-cms` and R2 bucket `owa-media` exist in the target Cloudflare account. Replace the all-zero `database_id` in `wrangler.jsonc` with the D1 UUID. Keep binding names `OWA_DB` and `OWA_MEDIA` unchanged.
-2. Configure independent `ADMIN_PASSWORD` and `SUBMISSION_SECRET` Worker secrets, each at least 32 characters, using the Cloudflare dashboard or your secret-management workflow. Public pages work without these; private functionality fails closed until they are set. These application secrets are separate from deployment credentials.
-3. The existing GitHub repository secrets **`CLOUDFLARE_API_TOKEN`** and **`CLOUDFLARE_ACCOUNT_ID`** authenticate CI. The token needs permissions to deploy Workers/assets, apply D1 migrations and bind R2 in that account.
-
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs on pushes to `main` and manual dispatch. It installs the lockfile, runs checks/tests, builds and smoke-tests the Worker, rejects the placeholder D1 UUID, applies `./migrations` to remote D1, then deploys with the locally installed Wrangler. Keep future migrations backward-compatible with the previous Worker because schema migration precedes deployment.
-
-For an already configured account, the equivalent release commands are:
+**Never deploy this branch using the production configuration or routes.** `wrangler.preview.jsonc` names `openweightarchive-v3`, sets `workers_dev: true`, and has an empty routes array. Unlike the earlier unbound v2 preview, v3 intentionally binds the existing `owa-cms` D1 and `owa-media` R2, as requested. Migration 0002 is additive: the original claims and draft tables remain intact. Public records live in companion tables `leaderboard_models`, `leaderboard_runs`, `metrics` and `post_publications`; publication references the original `posts` table.
 
 ```sh
-npm ci
-npm run check
-npm test
-npm run build
-npm run test:smoke
-npx wrangler d1 migrations apply OWA_DB --remote --config dist/server/wrangler.json
-npm run deploy
+npm run build:preview
+# Inspect dist/server/wrangler.json: name openweightarchive-v3; routes []
+npx wrangler d1 migrations apply owa-cms --remote -c wrangler.preview.jsonc
+npx wrangler deploy -c dist/server/wrangler.json
 ```
 
-The last two commands require credentials and modify Cloudflare; they were **not run** as part of this migration. For credential-free packaging verification, use `npm run deploy -- --dry-run` after building. Astro generates `dist/server/wrangler.json` and `.wrangler/deploy/config.json`; Wrangler follows this deployment redirect to upload the matching Worker and `dist/client` assets. Edit the root `wrangler.jsonc`, never generated files. The initial deployment uses the Worker's `workers.dev` address; configure `openweightarchive.com` as a custom domain in Cloudflare when ready.
+Build-time `OWA_PREVIEW=1` selects the preview adapter config. Deploy the generated config, which contains the compiled entrypoint and assets directory. Production custom domains must not be touched. Deployment credentials are `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; do not commit credentials.
 
-`public/_headers` gives `/_astro/*` a one-year immutable cache lifetime and public HTML a 60-second lifetime with revalidation. Middleware sets the corresponding short HTML policy on dynamic public responses; admin, API and server-island responses use `no-store`. Header rules for HTML and hashed assets are disjoint so Cloudflare does not combine conflicting Cache-Control values. Private D1 records are never static assets. Back up D1 according to the retention policy in [docs/SUBMISSIONS.md](docs/SUBMISSIONS.md). R2 is bound but the upload pipeline remains unimplemented.
+## Routes
 
-## Routes and rendering
+| Route | Behavior |
+|---|---|
+| `/` | Request-rendered D1 leaderboard with URL-synced suite, hardware, verification, q and sort |
+| `/models/[slug]` | Model metadata, all runs, config, evidence and raw JSON links; queued models have no scores |
+| `/journal`, `/journal/[slug]` | Request-rendered D1 posts, news/methodology/postmortem tags |
+| `/data` | Public API and ranking documentation |
+| `/api/v1/leaderboard` | Public ranked JSON; same query params as the page |
+| `/api/v1/models/[slug]` | Public metadata and runs |
+| `/api/v1/runs/[id]` | Public raw run and metrics |
+| `/api/v1/runs` | Bearer-authenticated POST; atomic model upsert + run + metrics |
+| `/api/v1/runs/batch` | Bearer-authenticated POST `{runs:[...]}`; atomic whole batch |
+| `/admin` | Basic-auth journal publication/editing, key revocation, original claims/drafts |
+| `/api/admin/publish` | Basic-auth POST `{slug,title,tag,body}`; create or update a published post |
+| `/api/admin/revoke-key` | Basic-auth POST `{key_hash}`; immediately revoke upload access |
 
-| Route | Rendering / content |
-| --- | --- |
-| `/` | Static register, archive counts, latest posts |
-| `/models/[slug]` | Static model card, quantization / VRAM matrix, license, scores |
-| `/benchmarks` | Static, progressively enhanced sortable/filterable register |
-| `/blog` and `/blog/[slug]` | Static Markdown journal |
-| `/submit` | Static form with a deferred server island for runtime intake availability |
-| `/admin` | On-demand, Basic-auth protected queue and draft/review stub |
-| `/api/submissions` | Public POST: validate and save a private claim + signed challenge |
-| `/api/admin/drafts` | Basic-auth POST: save a typed, unpublished editorial draft |
-| `/api/admin/reviews` | Basic-auth POST: request information or reject a claim; append a review note |
+The old `/blog`, `/benchmarks`, `/submit`, draft and review endpoints remain as legacy surfaces. Submission claims are not benchmark uploads. The preview does not configure the legacy `SUBMISSION_SECRET`; the new upload API is the supported results path.
 
-All POST bodies are JSON, limited to 64 KiB. Browser writes must have a matching origin; command-line clients without an Origin header are supported. Bad input returns 400; auth failures 401; cross-origin requests 403; missing claim 404; duplicate active claim 409; oversized bodies 413; wrong content type 415; rate limits 429; unavailable configuration/storage 503. Admin responses are no-store. Read-only public pages never expose the private store.
+Public JSON uses `Cache-Control: public, max-age=30`; authenticated operations use `no-store`. HTML has a short revalidation policy. Markdown is intentionally a safe subset (paragraphs, headings, lists); raw HTML is escaped.
 
-## Content and ct-bench data
+## Upload access
 
-- `src/content/models/*.json`: model specifications, quantization/memory entries and license metadata.
-- `fixtures/*.json`: original ct-bench-shaped runs. `fixtures/benchmarks.json` supplies the run-to-model mapping and fixture provenance.
-- `lib/register.ts`: validates/reads ct-bench JSON and produces one register row per task; it does not average unrelated scores or convert raw scores to percentages.
-- `src/content/posts/*.md`: journal articles with validated frontmatter.
-- `src/content.config.ts`: all three Astro collections: `models`, `benchmarks`, `posts`.
-- `lib/schemas.ts` and `schemas/*.schema.json`: shared runtime types and generated JSON Schema (draft 2020-12). Runtime validation additionally requires at least one metric task.
+Keys are SHA-256 hashed in `ingest_keys`, with labels, creation/use/revocation timestamps and an operator permission. The provisioned operator key is labelled `ct-bench`; its plaintext is stored as Worker secret `OWA_INGEST_KEY` and delivered privately, never committed. Authentication checks the D1 hash, **not** the Worker secret, so revocation remains authoritative. Ordinary keys (`can_verify=0`) may only submit `community` runs and cannot overwrite canonical model metadata. Operator keys can update model metadata and upload all provenance classes.
 
-The ct-bench input envelope is preserved:
-
-```json
-{
-  "arm": "model-quantization",
-  "suite": "suite-version",
-  "config": { "thinking": false, "max_gen_toks": 2048, "temperature": 0 },
-  "metrics": { "task": { "score": 0.625, "n": 80 } },
-  "ts": "2026-10-20T08:00:00Z",
-  "hardware": { "gpu": "declared GPU", "runtime": "declared runtime" }
-}
-```
-
-`hardware` can also be a string. Scores are finite raw numbers or `null`; zero is a real value, while null or zero samples display as unavailable. Tasks, suites, arm names and config are retained. Model references must resolve or the build fails. Update JSON Schemas with `npm run schemas` after changing schema definitions. Rebuild after content/fixture edits; the custom fixture loader reads the files during content synchronisation (restart the dev server after editing those fixtures).
-
-## API examples
-
-Create a local payload using the fictional fixture (test data only):
+To create another key, generate a cryptographically random token, insert only its SHA-256 hex digest and label into `ingest_keys`, then securely deliver the token. Do not reuse the operator key for untrusted uploaders. Admin requires the `ADMIN_PASSWORD` Worker secret (at least 32 characters), username `archivist`; absent configuration fails closed. Admin writes enforce same-origin browser requests.
 
 ```sh
-node --input-type=module -e '
-import { readFileSync, writeFileSync } from "node:fs";
-const run = JSON.parse(readFileSync("tests/fixtures/run-reference-8b.json", "utf8"));
-writeFileSync("/tmp/archive-claim.json", JSON.stringify({
-  submitter: "local-test", model: "reference-8b",
-  endpoint: "https://inference.example.com/v1",
-  attestation: "self-reported", run, consent: true
-}));'
-curl --fail-with-body http://localhost:4321/api/submissions \
-  -H 'Content-Type: application/json' --data-binary @/tmp/archive-claim.json
+export OWA_INGEST_KEY='your-private-key'
+python3 scripts/owa_upload.py --url https://openweightarchive-v3.dean-mcintosh.workers.dev \
+  fixtures/styles01-classics.json fixtures/styles01-speed.json \
+  fixtures/miaai-speed.json fixtures/styles01-needle.json
+# Or: pipe an API-native run or {runs:[...]} to --from-stdin.
 ```
 
-The 201 response contains a claim ID and signed challenge with `issuedAt`, `expiresAt`, nonce, digest and token. Save the receipt. It neither starts a runner nor proves any result. Active identical declarations return 409. Never include API credentials in endpoint URLs or hardware/config fields.
+Do not repeat the seed upload unless you intend to append new runs. There is no automatic retry or idempotency token. The uploader uses stdlib urllib and a named User-Agent (Cloudflare rejects the default Python user agent on this preview). It preserves source fixture precision, skips null/pending metrics, splits Math from Classics, and retains needle elapsed time in metric metadata. Use `--model-slug` / `--model-name` for other ct-bench inputs; API-native inputs retain their supplied model. The fixture adapter supports this repository's named suites and records; other harness shapes should be normalized to the documented API schema.
 
-Admin draft payloads have the shape `{ "collection": "models", "data": { ...modelRecord } }`, or collections `benchmarks` / `posts` with the corresponding schema. Post drafts additionally require `slug` and Markdown `body`. For example, using curl's interactive password prompt:
+Example community payload (illustrative; upload actual results, not this example as evidence):
 
 ```sh
-node --input-type=module -e '
-import { readFileSync, writeFileSync } from "node:fs";
-writeFileSync("/tmp/archive-draft.json", JSON.stringify({
-  collection: "models", data: JSON.parse(readFileSync("tests/fixtures/reference-8b.json", "utf8"))
-}));'
-curl --fail-with-body --user archivist http://localhost:4321/api/admin/drafts \
-  -H 'Content-Type: application/json' --data-binary @/tmp/archive-draft.json
+curl --fail-with-body https://openweightarchive-v3.dean-mcintosh.workers.dev/api/v1/runs \
+  -H "Authorization: Bearer $OWA_INGEST_KEY" -H 'Content-Type: application/json' \
+  --data '{"model":{"slug":"your-model","name":"Your model"},"engine":"vllm","hardware":"your GPU","suite":"math","recorded_at":"2026-10-21T00:00:00Z","verification":"community","config":{"temperature":0,"thinking":false,"max_gen_toks":8192},"metrics":[{"task":"math500","metric":"math_verify","score":60,"n":500}]}'
 ```
 
-A review body is `{ "claimId": "<UUID from receipt>", "decision": "needs-information", "note": "Please supply the model revision." }`. `rejected` is the other permitted decision. There is no verified/publish operation. Drafts do not change live content: inspect them, move reviewed records to the appropriate collection/fixture files, then build and deploy. Do not copy private endpoints or other private evidence into public content.
+Limits: 120 successful requests/hour/key (transactional D1 trigger), 256KB/request, 1–10 runs/batch, 1–30 metrics/run. Percentage scores must be 0–100; throughput and elapsed seconds positive; n is a positive integer; stderr is finite and nonnegative. Ranked tasks enforce their units and higher-is-better direction. Missing model metadata is omitted, not invented. Parameter counts are in billions and context lengths in tokens. The new JSON API returns 400 for invalid input, 401 for absent/invalid/revoked keys, 403 for provenance permission failures, 429 for quota, and 503 for storage failures.
 
-## Phase boundary and design documents
+## Ranking and real seed data
 
-[docs/DESIGN.md](docs/DESIGN.md) specifies tokens, typography, layout, components, accessibility and the written ink-line vault art direction. [docs/SUBMISSIONS.md](docs/SUBMISSIONS.md) specifies the signed nonce protocol, random 5% reproduction within 72 hours, pass criteria, rate limits, hardware tiers and D1 storage boundary.
+Composite is an equal-weight **fixed basket**: `gsm8k/flexible`, `math500/math_verify`, `ifeval/prompt-strict`. Classics is GSM8K+IFEval; Math is MATH500; Code is HumanEval+MBPP pass@1; Speed is the mean of code/prose/structured medians; Long-context is needle/pass; HLE is hle/accuracy. Missing tasks produce null aggregates and no rank. Speed/needle never enter composite. Latest completed task observations win within model/engine/hardware/verification groups; inspect per-task configurations before comparing. n is summed across tasks, not a composite statistical sample size. Estimated/community results are explicitly labelled and filterable.
 
-The reproduction worker, endpoint-control handshake, outbound-network sandbox, evidence uploads, scoring tolerances, automated publishing and verified badges are deliberately not implemented in this phase. The repository interface in `lib/server/records.ts` is implemented by transactional D1 storage in `lib/server/d1-store.ts`, with SQLite migrations in `migrations/`. JSON storage is retained only for local development. Existing Phase 1 JSON data is not automatically imported; any import must preserve IDs, digests, nonces and review history and validate record counts before cutover.
+Five real run records were uploaded through the API: classics, math, styles01 speed, MiaAI kit speed, needle. Source accuracy precision is preserved (display rounds): GSM8K 94.31 (n=1319), MATH500 60.00 (n=500), IFEval 51.39 (n=541). Styles01 speed: 91.2/49.5/102.0; kit: 38.2/23.9/49.2 tok/s, n=3 per workload. Needle: one PASS, 194,871 tokens, 100.6 seconds. No pending code/ARC/HLE metric is uploaded.
 
-Astro implementation references: [content collections](https://docs.astro.build/en/guides/content-collections/), [server islands](https://docs.astro.build/en/guides/server-islands/) and [Cloudflare adapter](https://docs.astro.build/en/guides/integrations-guide/cloudflare/).
+Speed is labelled `measured`, because only supplied summaries are available; original per-trial artifacts were not located. `verified` means operator-verified, **not independently replicated**. Source fixtures and actual evidence files are retained unchanged. Nine queued model rows have no runs or fake scores.
 
-Platform references: [Workers static asset headers](https://developers.cloudflare.com/workers/static-assets/headers/), [D1 transactional batches](https://developers.cloudflare.com/d1/worker-api/d1-database/), and [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/).
+`journal/*.md` contains the three factual seed articles. `scripts/seed-editorial.sql` seeds only queue metadata and publications, **not scores**; it is idempotent but will overwrite the three seed articles if re-applied. Treat D1 as editorial truth after publication. R2 is reserved for future evidence/media uploads. No external inference is performed and no automatic verification runner or MCP server is claimed.

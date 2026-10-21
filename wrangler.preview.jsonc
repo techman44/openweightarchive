@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "openweightarchive-v2",
+  "name": "openweightarchive-v3",
   "main": "@astrojs/cloudflare/entrypoints/server",
   "compatibility_date": "2026-10-21",
   "compatibility_flags": [
@@ -8,6 +8,8 @@
   ],
   "workers_dev": true,
   "routes": [],
+  "d1_databases": [{"binding":"OWA_DB","database_name":"owa-cms","database_id":"20976489-fa68-4f70-9c14-2613c39bb477","migrations_dir":"./migrations"}],
+  "r2_buckets": [{"binding":"OWA_MEDIA","bucket_name":"owa-media"}],
   "assets": {
     "binding": "ASSETS"
   },
