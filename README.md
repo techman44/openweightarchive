@@ -1,8 +1,12 @@
 # OpenWeightArchive
 
-Cloudflare Workers scaffold for **openweightarchive.com**: a dark, editorial model archive built with Astro, plain CSS and native browser scripts. This implements [BRIEF.md](BRIEF.md); it is not a production benchmark verification service.
+[OpenWeightArchive](https://openweightarchive.com) is a model directory, benchmark explorer and archive of reviewed evaluation summaries. It runs on Astro, Cloudflare Workers, D1 and static assets. Model pages link to the original weights or publisher.
 
-The design-v2 register contains real DeepSeek-V4.1-Flash-1017 measurements across styles01 and MiaAI kit engine arms. Source provenance, missing fields and partial/rerunning states are explicit. Community submissions remain unverified claims. Fictional examples live under tests/fixtures only. See docs/BENCHMARK-DATA.md for evidence and preview deployment details.
+The explorer keeps three kinds of evidence separate.
+
+- **Release tables** in [lib/references.ts](lib/references.ts) retain the model columns, numbers, missing cells, report links, test versions and protocol notes. Ranks only apply to a single row from one report.
+- **Archive runs** enter through a signed aggregate protocol. Publication requires an explicit release action. A signature establishes who submitted a summary. Independent reproduction would need additional evidence.
+- **Hardware measurements** retain the original ct-bench results and their provenance. Community claims have a separate private review queue.
 
 ## Local development
 
@@ -14,7 +18,7 @@ npm run db:migrate:local
 npm run dev
 ```
 
-Open `http://localhost:4321`. Astro runs in the local Workers runtime; `OWA_DB` uses local SQLite and `OWA_MEDIA` uses local R2 emulation. These commands require no Cloudflare credentials and do not access remote resources. Local data lives under ignored `.wrangler/state/`. The all-zero D1 ID in `wrangler.jsonc` is a deliberate deployment placeholder and works for local emulation.
+Open `http://localhost:4321`. Astro runs in the local Workers runtime; `OWA_DB` uses local SQLite and `OWA_MEDIA` uses local R2 emulation. These commands require no Cloudflare credentials and do not access remote resources. Local data lives under ignored `.wrangler/state/`. The local migration command uses emulation even with production bindings configured.
 
 To exercise private functionality locally:
 
@@ -58,7 +62,7 @@ The only production target is **Cloudflare Workers with Workers Static Assets, D
 
 Before the first deploy:
 
-1. Ensure D1 database `owa-cms` and R2 bucket `owa-media` exist in the target Cloudflare account. Replace the all-zero `database_id` in `wrangler.jsonc` with the D1 UUID. Keep binding names `OWA_DB` and `OWA_MEDIA` unchanged.
+1. Ensure D1 database `owa-cms` and R2 bucket `owa-media` exist in the target Cloudflare account. For a fork, replace the domains, Worker name, database ID and bucket in `wrangler.jsonc` with your own. Keep binding names `OWA_DB` and `OWA_MEDIA` unchanged.
 2. Configure independent `ADMIN_PASSWORD` and `SUBMISSION_SECRET` Worker secrets, each at least 32 characters, using the Cloudflare dashboard or your secret-management workflow. Public pages work without these; private functionality fails closed until they are set. These application secrets are separate from deployment credentials.
 3. The existing GitHub repository secrets **`CLOUDFLARE_API_TOKEN`** and **`CLOUDFLARE_ACCOUNT_ID`** authenticate CI. The token needs permissions to deploy Workers/assets, apply D1 migrations and bind R2 in that account.
 
@@ -76,7 +80,7 @@ npx wrangler d1 migrations apply OWA_DB --remote --config dist/server/wrangler.j
 npm run deploy
 ```
 
-The last two commands require credentials and modify Cloudflare; they were **not run** as part of this migration. For credential-free packaging verification, use `npm run deploy -- --dry-run` after building. Astro generates `dist/server/wrangler.json` and `.wrangler/deploy/config.json`; Wrangler follows this deployment redirect to upload the matching Worker and `dist/client` assets. Edit the root `wrangler.jsonc`, never generated files. The initial deployment uses the Worker's `workers.dev` address; configure `openweightarchive.com` as a custom domain in Cloudflare when ready.
+The last two commands change the configured production account. Use `npm run deploy -- --dry-run` after building to check packaging locally. Edit the root `wrangler.jsonc` for deployment configuration. Astro emits `dist/server/wrangler.json` and the Wrangler deployment redirect.
 
 `public/_headers` gives `/_astro/*` a one-year immutable cache lifetime and public HTML a 60-second lifetime with revalidation. Middleware sets the corresponding short HTML policy on dynamic public responses; admin, API and server-island responses use `no-store`. Header rules for HTML and hashed assets are disjoint so Cloudflare does not combine conflicting Cache-Control values. Private D1 records are never static assets. Back up D1 according to the retention policy in [docs/SUBMISSIONS.md](docs/SUBMISSIONS.md). R2 is bound but the upload pipeline remains unimplemented.
 
@@ -84,9 +88,15 @@ The last two commands require credentials and modify Cloudflare; they were **not
 
 | Route | Rendering / content |
 | --- | --- |
-| `/` | Static register, archive counts, latest posts |
-| `/models/[slug]` | Static model card, quantization / VRAM matrix, license, scores |
-| `/benchmarks` | Static, progressively enhanced sortable/filterable register |
+| `/` | Leaderboard and chart for one report and one test |
+| `/models`, `/models/[slug]` | Filterable model directory, source links, measurements and matching deployments |
+| `/benchmarks`, `/benchmarks/[slug]` | Benchmark catalogue and per-report rows |
+| `/compare?models=…`, `/compare?runs=…` | Up to four models or four archive records |
+| `/results`, `/results/[id]` | Published aggregates, task coverage, sampling settings and telemetry |
+| `/hardware`, `/methodology` | Historical engine register and interpretation guide |
+| `/api/scores` | Source table data in JSON or CSV. Supports study, test, models, scope and format filters |
+| `/api/results`, `/api/results/[id]` | Published records only, in pages of 100 or one JSON record |
+| `/api/benchlab/status` | Public signing key ID and readiness |
 | `/blog` and `/blog/[slug]` | Static Markdown journal |
 | `/submit` | Static form with a deferred server island for runtime intake availability |
 | `/admin` | On-demand, Basic-auth protected queue and draft/review stub |
@@ -94,7 +104,7 @@ The last two commands require credentials and modify Cloudflare; they were **not
 | `/api/admin/drafts` | Basic-auth POST: save a typed, unpublished editorial draft |
 | `/api/admin/reviews` | Basic-auth POST: request information or reject a claim; append a review note |
 
-All POST bodies are JSON, limited to 64 KiB. Browser writes must have a matching origin; command-line clients without an Origin header are supported. Bad input returns 400; auth failures 401; cross-origin requests 403; missing claim 404; duplicate active claim 409; oversized bodies 413; wrong content type 415; rate limits 429; unavailable configuration/storage 503. Admin responses are no-store. Read-only public pages never expose the private store.
+Community and admin POST requests accept JSON up to 64 KiB. Browser writes must have a matching origin; command-line clients without an Origin header are supported. Bad input returns 400; auth failures 401; cross-origin requests 403; missing claim 404; duplicate active claim 409; oversized bodies 413; wrong content type 415; rate limits 429; unavailable configuration/storage 503. Admin responses are no-store. Read-only public pages never expose the private store.
 
 ## Content and ct-bench data
 
@@ -151,13 +161,28 @@ curl --fail-with-body --user archivist http://localhost:4321/api/admin/drafts \
   -H 'Content-Type: application/json' --data-binary @/tmp/archive-draft.json
 ```
 
-A review body is `{ "claimId": "<UUID from receipt>", "decision": "needs-information", "note": "Please supply the model revision." }`. `rejected` is the other permitted decision. There is no verified/publish operation. Drafts do not change live content: inspect them, move reviewed records to the appropriate collection/fixture files, then build and deploy. Do not copy private endpoints or other private evidence into public content.
+A review body is `{ "claimId": "<UUID from receipt>", "decision": "needs-information", "note": "Please supply the model revision." }`. `rejected` is the other permitted decision. Community review has no automated publish operation. To promote an editorial draft, inspect them, move reviewed records to the appropriate collection/fixture files, then build and deploy. Do not copy private endpoints or other private evidence into public content.
 
-## Phase boundary and design documents
+## Archive publishing
 
-[docs/DESIGN.md](docs/DESIGN.md) specifies tokens, typography, layout, components, accessibility and the written ink-line vault art direction. [docs/SUBMISSIONS.md](docs/SUBMISSIONS.md) specifies the signed nonce protocol, random 5% reproduction within 72 hours, pass criteria, rate limits, hardware tiers and D1 storage boundary.
+Use `GET /api/benchlab/status` to check the configured verifier and D1 availability. A fork must replace the Ed25519 public key in [lib/server/benchlab.ts](lib/server/benchlab.ts) with its own. The signing key stays with the publisher. The archive needs no access to the model gateway, runner, raw benchmark material or traces.
 
-The reproduction worker, endpoint-control handshake, outbound-network sandbox, evidence uploads, scoring tolerances, automated publishing and verified badges are deliberately not implemented in this phase. The repository interface in `lib/server/records.ts` is implemented by transactional D1 storage in `lib/server/d1-store.ts`, with SQLite migrations in `migrations/`. JSON storage is retained only for local development. Existing Phase 1 JSON data is not automatically imported; any import must preserve IDs, digests, nonces and review history and validate record counts before cutover.
+The publisher signs the exact UTF-8 JSON request body and supplies the Base64 signature in `X-Archive-Signature`. Use `POST /api/benchlab/{action}` with a 32 KiB maximum, schema `owa.submit.v1`, matching action, a unique 32-character lowercase hex nonce and an `issued_at` Unix timestamp in seconds within 90 seconds of server time.
+
+1. `validate` checks an optional aggregate against the strict schema and its digest.
+2. `draft` stores a reviewed and allowlisted aggregate privately, identified by its record SHA-256.
+3. `publish` makes the exact draft available by ID. Review all labels, coverage, protocol and scope before sending this command.
+4. `withdraw` hides the public record and prevents replay from republishing it. Cached index summaries may remain visible for a minute. Previously downloaded copies cannot be recalled.
+
+The database migration is additive. The [integration tests](tests/benchlab.test.ts) use local emulation and disposable signing keys. The public API never serves draft or withdrawn records. Missing or incomplete measurements remain explicit. Samples and interrupted runs have no full score. Score comparison requires completed eligible runs with matching protocol, selected tasks, judge identity and denominator.
+
+## Source exports
+
+A URL such as [the Qwen DeepSWE table](https://openweightarchive.com/api/scores?study=qwen3-8-flash-next&test=deepswe-1-1&format=csv) selects one release. Use comma-separated model IDs and `scope=common` for only the rows with a value for every selected model. Omit `format=csv` for JSON. Empty cells stay empty in CSV and become null in JSON. All references belong with their original source and method.
+
+## Community submissions
+
+[docs/SUBMISSIONS.md](docs/SUBMISSIONS.md) describes the separate review process and proposed reproduction system. Automated reproduction and verified badges are future work. Review storage uses [D1](lib/server/d1-store.ts) with migrations in `migrations/`. Local file storage is restricted to development. The `dev:json` mode covers the community workflow. Use the default Workers development mode for archive records.
 
 Astro implementation references: [content collections](https://docs.astro.build/en/guides/content-collections/), [server islands](https://docs.astro.build/en/guides/server-islands/) and [Cloudflare adapter](https://docs.astro.build/en/guides/integrations-guide/cloudflare/).
 

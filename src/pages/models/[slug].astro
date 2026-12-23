@@ -1,29 +1,174 @@
 ---
-import { getCollection, type CollectionEntry } from 'astro:content';
+import { ArrowLeft, ArrowRight, ArrowUpRight, GitCompareArrows, Link2, Download } from '@lucide/astro';
+import {
+  directory,
+  library,
+  sameModel,
+  boardURL,
+  percent,
+  day,
+  testTitle,
+  compareURL,
+} from '../../../lib/explorer';
+import { studies } from '../../../lib/references';
+import { archive } from '../../../lib/server/library';
 import Layout from '../../layouts/Layout.astro';
-import Register from '../../components/Register.astro';
-import { registerRows } from '../../../lib/register';
-export async function getStaticPaths() {
-  return (await getCollection('models')).map((entry) => ({ params: { slug: entry.data.slug }, props: { entry } }));
-}
-interface Props { entry: CollectionEntry<'models'>; }
-const { entry } = Astro.props;
-const model = entry.data;
-const benchmarks = (await getCollection('benchmarks')).filter((benchmark) => benchmark.data.model === model.slug);
-const rows = registerRows(benchmarks.map((benchmark) => benchmark.data), [model]);
-const memory = (value: number | null) => value === null ? 'Unavailable' : value.toFixed(1);
+import Provider from '../../components/Provider.astro';
+import RunCard from '../../components/RunCard.astro';
+export const prerender = false;
+const { items, offline } = await archive();
+const m = directory(items).find((x) => x.id === Astro.params.slug);
+if (!m) return Astro.rewrite('/404');
+const reports = studies.filter((study) => study.models.some((x) => x.id === m.id));
+const runs = items.filter((item) => sameModel(m, item.record.model));
+const count = library.filter(
+  ({ study, test }) => test.values[study.models.findIndex((v) => v.id === m.id)] != null,
+).length;
+const hostHF = m.href?.startsWith('https://huggingface.co/');
+const other = reports[0]?.models.find((x) => x.id !== m.id);
+const archiveData = m.id === 'deepseek-v4-1-flash-1017';
 ---
-<Layout title={model.name} description={model.summary}>
-  <header class="page-intro"><a class="text-link" href="/">← The register</a><p class="eyebrow">Model record / {model.publisher}</p><h1>{model.name}</h1><p class="lead">{model.summary}</p></header>
-  {model.fixture && <p class="notice"><strong>Fictional reference model.</strong> Specifications, memory estimates, license and scores are sample content.</p>}
-  <dl class="facts"><div><dt>Parameters</dt><dd>{model.parameters}</dd></div><div><dt>Context window</dt><dd class="numeric">{model.contextTokens.toLocaleString('en-AU')} tokens</dd></div><div><dt>License</dt><dd>{model.license.name}</dd></div><div><dt>Recorded runs</dt><dd class="numeric">{benchmarks.length}</dd></div></dl>
-  {model.quantizations.length > 0 && <section class="section" aria-labelledby="vram-title"><div class="section-heading"><div><p class="eyebrow">01 / Deployment record</p><h2 id="vram-title">Quantization & memory.</h2></div><p class="help">GiB · batch size 1 · full GPU offload</p></div>
-    <div class="table-scroll" role="region" tabindex="0" aria-label="Quantization and VRAM matrix, scroll horizontally"><table>
-      <caption>Illustrative estimates include weights, cache and runtime overhead. Actual VRAM depends on architecture, cache precision and runtime. 4k = 4,096 tokens; 16k = 16,384 tokens.</caption>
-      <thead><tr><th scope="col">Quantization</th><th scope="col" class="numeric">Weights (GiB)</th><th scope="col" class="numeric">VRAM at 4k (GiB)</th><th scope="col" class="numeric">VRAM at 16k (GiB)</th><th scope="col">Basis</th></tr></thead>
-      <tbody>{model.quantizations.map((quant) => <tr><th scope="row" class="mono">{quant.quant}</th><td class="numeric mono">{memory(quant.weightGiB)}</td><td class="numeric mono">{memory(quant.vram4kGiB)}</td><td class="numeric mono">{memory(quant.vram16kGiB)}</td><td>{quant.basis}</td></tr>)}</tbody>
-    </table></div>
-  </section>}
-  <section class="section" aria-labelledby="scores-title"><div class="section-heading"><div><p class="eyebrow">02 / Benchmark record</p><h2 id="scores-title">Scores & conditions.</h2></div></div><Register rows={rows} /></section>
-  <section class="principle"><h2>License & provenance.</h2><div><p>{model.license.notes}</p>{model.license.url && <a class="text-link" href={model.license.url}>Read the source license</a>}<p class="help" style="margin-top: 1rem">Open weights do not, on their own, establish unrestricted use. A published record must link to the exact license and model revision.</p></div></section>
+
+<Layout
+  title={m.name}
+  items={items}
+  description={m.name + ' benchmarks, deployment information and source reports from ' + m.maker + '.'}
+>
+  <a href="/models" class="back subtle-link">
+    <ArrowLeft size={15} />
+    All models
+  </a>
+  <div class="page-heading model-heading">
+    <div class="flex">
+      <Provider maker={m.maker} size={58} />
+      <div class="grow">
+        <a class="subtle-link" href={'/models?maker=' + encodeURIComponent(m.maker)}>
+          {m.maker}
+        </a>
+        <h1>{m.name}</h1>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" data-copy>
+        <Link2 size={16} />
+        Share
+      </button>
+      {m.href && (
+        <a href={m.href} target="_blank" rel="noreferrer" class="btn">
+          {hostHF ? (
+            <>
+              <Provider maker="Hugging Face" size={18} plain />
+              Hugging Face
+            </>
+          ) : (
+            'Publisher'
+          )}
+          <ArrowUpRight size={15} />
+        </a>
+      )}
+      <a class="btn primary" href={compareURL([m.id, ...(other ? [other.id] : [])])}>
+        <GitCompareArrows size={16} />
+        Compare
+      </a>
+    </div>
+  </div>
+  <dl class="facts surface">
+    {[
+      ['Weights', m.weights === 'open' ? 'Open' : m.weights === 'closed' ? 'Closed' : 'Unconfirmed'],
+      ['Total parameters', m.parameters],
+      ['Active parameters', m.active],
+      ['Published scores', count],
+      ['Source reports', reports.length],
+    ].map(([key, value]) => (
+      <div>
+        <dt>{key}</dt>
+        <dd>{value ?? '—'}</dd>
+      </div>
+    ))}
+  </dl>
+  {m.id === 'mistral-5-nano-preview' && (
+    <p class="notice">
+      Mistral lists this preview on Hugging Face as NemoChonk Nano 95B A7B Preview. Each independent
+      deployment has its own precision and runtime settings.
+    </p>
+  )}
+  {runs.length > 0 && (
+    <section class="section">
+      <div class="section-heading">
+        <h2>Independent results</h2>
+        <a class="link" href="/results">
+          All results <ArrowRight size={15} />
+        </a>
+      </div>
+      {runs.map((item) => (
+        <RunCard item={item} />
+      ))}
+    </section>
+  )}
+  {offline && <p class="notice">Independent results are temporarily unavailable.</p>}
+  {archiveData && (
+    <section class="section surface callout">
+      <div>
+        <h2>Inference on two DGX Sparks</h2>
+        <p>
+          Compare two engine configurations on EXL3 2.9 bpw weights. Inspect the available results and logs.
+        </p>
+      </div>
+      <a href="/hardware" class="btn">
+        Hardware results <ArrowRight size={15} />
+      </a>
+    </section>
+  )}
+  {!!reports.length && (
+    <section class="section">
+      <div class="section-heading">
+        <h2>Published scores</h2>
+        <a class="btn small" download href={'/api/scores?format=csv&models=' + m.id}>
+          <Download size={15} />
+          CSV
+        </a>
+      </div>
+      <div class="stack">
+        {reports.map((study) => {
+          const col = study.models.findIndex((v) => v.id === m.id);
+          return (
+            <article class="surface report">
+              <div class="between">
+                <div class="flex">
+                  <Provider maker={study.publisher} />
+                  <div>
+                    <h3>{study.title}</h3>
+                    <small>
+                      {study.publisher} · {day(study.date)}
+                    </small>
+                  </div>
+                </div>
+                <a class="link" href={study.url} target="_blank" rel="noreferrer">
+                  View report <ArrowUpRight size={14} />
+                </a>
+              </div>
+              <p class="help">{study.notes}</p>
+              <div>
+                {study.rows.map((test) => (
+                  <a class="score-line" href={boardURL(study, test) + '#leaderboard'}>
+                    <span>
+                      <b>{testTitle(test)}</b>
+                      <small>
+                        {test.category} · {test.metric}
+                      </small>
+                    </span>
+                    <div class="track">
+                      <div style={'width:' + (test.values[col] ?? 0) + '%'}></div>
+                    </div>
+                    <strong>{percent(test.values[col])}</strong>
+                    <ArrowRight size={15} />
+                  </a>
+                ))}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  )}
 </Layout>

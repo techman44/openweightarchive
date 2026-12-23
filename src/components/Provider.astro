@@ -1,0 +1,49 @@
+---
+import claude from '@lobehub/icons-static-svg/icons/claude-color.svg?url';
+import openai from '@lobehub/icons-static-svg/icons/openai.svg?url';
+import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg?url';
+import deepseek from '@lobehub/icons-static-svg/icons/deepseek-color.svg?url';
+import qwen from '@lobehub/icons-static-svg/icons/qwen-color.svg?url';
+import mistral from '@lobehub/icons-static-svg/icons/mistral-color.svg?url';
+import kimi from '@lobehub/icons-static-svg/icons/kimi-color.svg?url';
+import minimax from '@lobehub/icons-static-svg/icons/minimax-color.svg?url';
+import zai from '@lobehub/icons-static-svg/icons/zai.svg?url';
+import hf from '@lobehub/icons-static-svg/icons/huggingface-color.svg?url';
+interface Props {
+  maker: string;
+  size?: number;
+  plain?: boolean;
+}
+const { maker, size = 34, plain = false } = Astro.props;
+const icons: Record<string, string> = {
+  Anthropic: claude,
+  OpenAI: openai,
+  Google: gemini,
+  DeepSeek: deepseek,
+  Qwen: qwen,
+  'Mistral AI': mistral,
+  'Moonshot AI': kimi,
+  MiniMax: minimax,
+  'Z.ai': zai,
+  'Hugging Face': hf,
+};
+const icon = icons[maker];
+---
+
+<span
+  aria-hidden="true"
+  class:list={['provider', plain && 'plain', ['OpenAI', 'Z.ai', 'Moonshot AI'].includes(maker) && 'ink-icon']}
+  style={'--size:' + size + 'px'}
+>
+  {icon ? (
+    <img loading="lazy" src={icon} alt="" width={size} height={size} />
+  ) : maker === 'Thinking Machines Lab' ? (
+    <svg viewBox="0 0 32 32" fill="currentColor">
+      {[6, 12.7, 19.3, 26].map((x, i) =>
+        [6, 12.7, 19.3, 26].map((y, j) => <circle cx={x} cy={y} r={i + j === 3 ? 3.1 : 2} />),
+      )}
+    </svg>
+  ) : (
+    maker.charAt(0)
+  )}
+</span>

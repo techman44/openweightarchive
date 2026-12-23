@@ -1,0 +1,179 @@
+---
+import {
+  ArrowLeft,
+  ArrowRight,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Table2,
+  ChartNoAxesColumn,
+  GitCompareArrows,
+  FileJson,
+} from '@lucide/astro';
+import Layout from '../../layouts/Layout.astro';
+import RunCard from '../../components/RunCard.astro';
+import { archive, pageOffset } from '../../../lib/server/library';
+import { status, compareURL } from '../../../lib/explorer';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const offset = pageOffset(Astro.url.searchParams.get('page'));
+const { items, offline } = await archive(offset);
+const tests = [...new Map(items.map((i) => [i.record.benchmark.id, i.record.benchmark.name])).entries()];
+const devices = [...new Set(items.map((i) => i.record.model.hardware).filter(Boolean))];
+---
+
+<Layout title="Archive runs" items={items}>
+  <div class="page-heading">
+    <div>
+      <h1>Archive runs</h1>
+      <p>
+        Independent evaluations with reviewed model labels, test settings, token usage and evidence hashes.
+      </p>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/submit">
+        <Plus size={16} />
+        Submit result
+      </a>
+      {items.length > 1 && (
+        <a
+          class="btn primary"
+          href={compareURL(
+            items.slice(0, 2).map((i) => i.id),
+            'runs',
+          )}
+        >
+          <GitCompareArrows size={16} />
+          Compare runs
+        </a>
+      )}
+    </div>
+  </div>
+  <div class="tabbar">
+    <nav class="tabs">
+      <a href="/">
+        <Table2 size={16} />
+        Published scores
+      </a>
+      <a href="/results" aria-current="page">
+        <ChartNoAxesColumn size={16} />
+        Archive runs
+      </a>
+      <a href="/hardware">Hardware</a>
+    </nav>
+  </div>
+  <div class="results-grid">
+    <section data-filter-area>
+      {offline ? (
+        <p class="notice">Run records are temporarily unavailable. Try again later.</p>
+      ) : items.length ? (
+        <>
+          <div class="tools">
+            <label class="query">
+              <Search size={17} />
+              <input
+                data-filter-q
+                type="search"
+                aria-label="Search independent results"
+                placeholder="Find a model, test or GPU"
+                value={Astro.url.searchParams.get('q') || ''}
+              />
+            </label>
+            <select data-filter-by="kind" aria-label="Run status">
+              <option value="">All statuses</option>
+              {Array.from(new Set(items.map(status))).map((s) => (
+                <option value={s}>{s}</option>
+              ))}
+            </select>
+            {tests.length > 1 && (
+              <select data-filter-by="benchmark" aria-label="Benchmark">
+                <option value="">All benchmarks</option>
+                {tests.map(([id, label]) => (
+                  <option value={id}>{label}</option>
+                ))}
+              </select>
+            )}
+            {devices.length > 0 && (
+              <select data-filter-by="device" aria-label="Hardware">
+                <option value="">All hardware</option>
+                {devices.map((device) => (
+                  <option value={device}>{device}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div class="filter-caption">
+            <span>
+              <strong data-showing>{items.length}</strong> {items.length === 1 ? 'result' : 'results'} ·
+              newest first
+            </span>
+            <button class="subtle-link" data-reset>
+              <SlidersHorizontal size={14} />
+              Reset filters
+            </button>
+          </div>
+          {items.map((item) => (
+            <RunCard item={item} selectable />
+          ))}
+          <div data-none hidden class="surface empty-state">
+            <h2>No matching runs</h2>
+            <button class="link" data-reset>
+              Clear filters
+            </button>
+          </div>
+        </>
+      ) : (
+        <div class="surface empty-state">
+          <h2>No more public runs</h2>
+          <p>Earlier hardware records are available in the engine comparison.</p>
+        </div>
+      )}
+      <div class="between section">
+        {offset > 0 && (
+          <a class="link" href={'/results?page=' + offset / 100}>
+            <ArrowLeft size={14} />
+            Previous 100
+          </a>
+        )}
+        {items.length === 100 && (
+          <a class="link" href={'/results?page=' + (offset / 100 + 2)}>
+            Next 100 <ArrowRight size={14} />
+          </a>
+        )}
+      </div>
+      <section class="surface callout">
+        <div>
+          <h3>Two engines, one set of weights</h3>
+          <p>See four historical records for DeepSeek V4.1 Flash on dual DGX Sparks.</p>
+        </div>
+        <a href="/hardware" class="btn">
+          View hardware <ArrowRight size={15} />
+        </a>
+      </section>
+    </section>
+    <aside class="stack">
+      <div class="surface pad stack">
+        <h3>Reading the results</h3>
+        <div>
+          <span class="tag green">Full run</span>
+          <p>Completed and scored under the recorded harness settings.</p>
+        </div>
+        <div>
+          <span class="tag warn">Partial</span>
+          <p>Only part of the run was recorded. Coverage describes progress. No overall score is assigned.</p>
+        </div>
+        <div>
+          <span class="tag neutral">Sample</span>
+          <p>A smaller request used to check the setup or estimate cost.</p>
+        </div>
+        <a class="link" href="/methodology">
+          Read the methodology <ArrowRight size={14} />
+        </a>
+      </div>
+      <a href="/api/results" class="btn">
+        <FileJson size={16} />
+        Public records API
+      </a>
+    </aside>
+  </div>
+</Layout>

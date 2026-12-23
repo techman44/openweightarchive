@@ -4,4 +4,4 @@ import Layout from '../../layouts/Layout.astro';
 import PostList from '../../components/PostList.astro';
 const posts = (await getCollection('posts')).sort((a, b) => b.data.published.localeCompare(a.data.published));
 ---
-<Layout title="Journal"><header class="page-intro"><p class="eyebrow">The archive journal</p><h1>Read beyond the result.</h1><p class="lead">Editorial notes on models, measurement and what the evidence supports. News will be published with sources and corrections.</p></header><PostList posts={posts} /><p class="notice">This first edition contains notes on our methods. No news reporting has been published yet.</p></Layout>
+<Layout title="Journal"><div class="page-heading"><div><h1>Journal</h1><p>Notes on benchmark design, deployment trade-offs and what the numbers mean.</p></div><a class="btn" href="/methodology">Methodology</a></div><PostList posts={posts}/></Layout>

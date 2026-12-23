@@ -1,0 +1,77 @@
+---
+import { ArrowLeft, ArrowUpRight, ArrowRight, Link2 } from '@lucide/astro';
+import Layout from '../../layouts/Layout.astro';
+import Provider from '../../components/Provider.astro';
+import { library, tests, testTitle, day, boardURL, percent, rank } from '../../../lib/explorer';
+export function getStaticPaths() {
+  return tests.map((test) => ({ params: { slug: test.id } }));
+}
+const test = tests.find((t) => t.id === Astro.params.slug)!;
+const entries = library.filter((e) => e.test.id === test.id);
+---
+
+<Layout title={testTitle(test)} description={test.note}>
+  <a class="back subtle-link" href="/benchmarks">
+    <ArrowLeft size={15} />
+    All benchmarks
+  </a>
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">
+        {test.category} · {test.metric}
+      </div>
+      <h1>{testTitle(test)}</h1>
+      <p>
+        Higher scores are better. Compare the same test within one source and inspect the agent, tool and
+        sampling choices.
+      </p>
+    </div>
+    <button class="btn" data-copy>
+      <Link2 size={15} />
+      Share
+    </button>
+  </div>
+  <section class="stack">
+    {entries.map((e) => (
+      <article class="surface report">
+        <div class="between">
+          <div class="flex">
+            <Provider maker={e.study.publisher} />
+            <div>
+              <h2>{e.study.title}</h2>
+              <small>
+                {e.study.publisher} · {day(e.study.date)}
+              </small>
+            </div>
+          </div>
+          <div class="actions">
+            <a href={e.study.url} target="_blank" rel="noreferrer" class="btn small">
+              Source <ArrowUpRight size={14} />
+            </a>
+            <a class="btn small primary" href={boardURL(e.study, test) + '#leaderboard'}>
+              Leaderboard <ArrowRight size={15} />
+            </a>
+          </div>
+        </div>
+        <p>
+          {e.test.note} {e.study.notes}
+        </p>
+        <div>
+          {rank(e).map((r) => (
+            <a class="score-line" href={'/models/' + r.model.id}>
+              <span class="flex">
+                <Provider maker={r.model.maker} size={28} />
+                <b>{r.model.name}</b>
+              </span>
+              <div class="track">
+                <div style={'width:' + (r.score ?? 0) + '%'}></div>
+              </div>
+              <strong>{percent(r.score)}</strong>
+              <ArrowRight size={15} />
+            </a>
+          ))}
+        </div>
+      </article>
+    ))}
+  </section>
+</Layout>

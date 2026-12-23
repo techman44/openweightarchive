@@ -1,0 +1,339 @@
+---
+import {
+  GitCompareArrows,
+  Plus,
+  X,
+  Download,
+  Link2,
+  ArrowUpRight,
+  ArrowRight,
+  Info,
+  Check,
+} from '@lucide/astro';
+import Layout from '../layouts/Layout.astro';
+import Provider from '../components/Provider.astro';
+import CompareRuns from '../components/CompareRuns.astro';
+import { archive, selectedRuns } from '../../lib/server/library';
+import { studies } from '../../lib/references';
+import {
+  directory,
+  highlights,
+  compareEntries,
+  percent,
+  day,
+  pick,
+  boardURL,
+  rank,
+  compareURL,
+  testTitle,
+} from '../../lib/explorer';
+export const prerender = false;
+const { items, offline } = await archive();
+const p = Astro.url.searchParams;
+const all = directory(items);
+const byRun = p.has('runs');
+const extra =
+  p
+    .get('runs')
+    ?.split(',')
+    .filter((id) => /^[a-f0-9]{64}$/.test(id) && !items.some((item) => item.id === id))
+    .slice(0, 4) || [];
+const runs = extra.length ? [...items, ...(await selectedRuns(extra))] : items;
+const selected = pick(
+  p.get('models'),
+  all,
+  rank(highlights[0])
+    .slice(0, 3)
+    .map((x) => x.model),
+);
+const chosenRuns = pick(p.get('runs'), runs);
+const cols = byRun ? chosenRuns : selected;
+const ids = cols.map((x) => x.id);
+const has = (id: string) => ids.includes(id);
+const url = (arr: string[]) => compareURL(arr, byRun ? 'runs' : 'models');
+const rows = compareEntries(selected);
+const source = studies.find((s) => s.id === p.get('study') && rows.some((r) => r.study === s));
+const common = rows.filter((row) => row.both);
+const filtered = (selected.length > 1 && p.get('scope') === 'common' ? common : rows).filter(
+  (row) => !source || row.study === source,
+);
+const compareBase = url(ids) + (source ? '&study=' + source.id : '');
+const scope = selected.length > 1 && p.get('scope') === 'common' ? '&scope=common' : '';
+const sharedCount = common.filter((row) => !source || row.study === source).length;
+const sortedStudies = studies
+  .filter((s) => filtered.some((row) => row.study === s))
+  .sort(
+    (a, b) =>
+      Math.max(...filtered.filter((r) => r.study === b).map((r) => r.count)) -
+      Math.max(...filtered.filter((r) => r.study === a).map((r) => r.count)),
+  );
+const examples = [highlights[0], highlights[1], highlights[2], { study: studies[1] }];
+---
+
+<Layout title={byRun ? 'Compare archive runs' : 'Compare models'} items={items}>
+  <div class="page-heading">
+    <div>
+      <h1>{byRun ? 'Compare archive runs' : 'Compare models'}</h1>
+      <p>
+        {byRun
+          ? 'Inspect settings, task coverage, latency and usage from up to four deployments.'
+          : 'Choose up to four models. Each row compares scores from one published report.'}
+      </p>
+    </div>
+    <div class="actions">
+      <button class="btn" data-copy>
+        <Link2 size={15} />
+        Share
+      </button>
+      {!byRun && ids.length > 0 && (
+        <a
+          class="btn"
+          href={
+            '/api/scores?format=csv&models=' + ids.join(',') + (source ? '&study=' + source.id : '') + scope
+          }
+        >
+          <Download size={15} />
+          CSV
+        </a>
+      )}
+    </div>
+  </div>
+  <div class="tabbar">
+    <nav class="tabs">
+      <a href="/compare" aria-current={!byRun ? 'page' : undefined}>
+        Published models
+      </a>
+      <a
+        href={
+          '/compare?runs=' +
+          items
+            .slice(0, 2)
+            .map((i) => i.id)
+            .join(',')
+        }
+        aria-current={byRun ? 'page' : undefined}
+      >
+        Archive runs
+      </a>
+      <a href="/hardware">Inference engines</a>
+    </nav>
+    {ids.length > 0 && (
+      <a href={url([])} class="subtle-link">
+        Clear selection
+      </a>
+    )}
+  </div>
+  <div class="compare-slots">
+    {cols.map((col, index) => {
+      const run = 'record' in col ? col : null;
+      const model = 'maker' in col ? col : null;
+      const name = run?.record.model.name || model?.name || '';
+      const maker = model?.maker || run?.record.model.hf_repo?.split('/')[0] || name;
+      return (
+        <article class={'box-card slot slot-' + index}>
+          <div class="between">
+            <Provider maker={maker} size={36} />
+            <a
+              class="icon-action"
+              href={url(ids.filter((id) => id !== col.id))}
+              aria-label={'Remove ' + name}
+            >
+              <X size={16} />
+            </a>
+          </div>
+          <div>
+            <a class="box-title" href={(run ? '/results/' : '/models/') + col.id}>
+              {name}
+            </a>
+            <small>
+              {run
+                ? [run.record.model.quantization, run.record.benchmark.name].filter(Boolean).join(' · ')
+                : model?.maker}
+            </small>
+          </div>
+          <div class="flex wrap">
+            {model?.parameters ? (
+              <>
+                <span class="tag neutral">{model.parameters} total</span>
+                <span class="tag neutral">{model.active || '—'} active</span>
+              </>
+            ) : (
+              <span class="tag neutral">
+                {run
+                  ? run.id.slice(0, 10)
+                  : model?.weights === 'open'
+                    ? 'Open weights'
+                    : model?.weights === 'closed'
+                      ? 'Closed'
+                      : 'Archived'}
+              </span>
+            )}
+          </div>
+        </article>
+      );
+    })}
+    {ids.length < 4 && (
+      <div class="add-slot">
+        <div class="icon-circle">
+          <Plus size={21} />
+        </div>
+        <b>{byRun ? 'Add run' : 'Add model'}</b>
+        {(byRun ? runs : all).length > ids.length ? (
+          <select aria-label={byRun ? 'Add run' : 'Add model'} data-navigate>
+            <option value="">Choose {byRun ? 'run' : 'model'}</option>
+            {byRun
+              ? runs
+                  .filter((r) => !has(r.id))
+                  .map((r) => (
+                    <option value={url([...ids, r.id])}>
+                      {r.record.model.name} · {r.record.benchmark.name} · {r.id.slice(0, 8)}
+                    </option>
+                  ))
+              : all
+                  .filter((m) => !has(m.id))
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((m) => <option value={url([...ids, m.id])}>{m.name}</option>)}
+          </select>
+        ) : (
+          <small>{offline ? 'Archive offline' : 'All available runs selected'}</small>
+        )}
+      </div>
+    )}
+  </div>
+  {byRun ? (
+    <CompareRuns records={chosenRuns} />
+  ) : (
+    <>
+      <div class="examples">
+        <span>Compare a report</span>
+        {examples.map(({ study: s }) => (
+          <a href={compareURL(s.models.slice(0, 4).map((m) => m.id)) + '&study=' + s.id}>{s.publisher}</a>
+        ))}
+      </div>
+      {selected.length > 0 && rows.length > 0 ? (
+        <section class="section">
+          <div class="section-heading">
+            <div>
+              <h2>Benchmark scores</h2>
+              <p class="help">
+                {selected.length > 1
+                  ? sharedCount + ' shared ' + (sharedCount === 1 ? 'row' : 'rows') + ' in this selection. '
+                  : 'Add a second model to compare. '}
+                Values are percentages.
+              </p>
+            </div>
+            <div class="actions">
+              <select class="compact-select" aria-label="Filter by report" data-navigate>
+                <option selected={!source} value={url(ids) + scope}>
+                  All reports
+                </option>
+                {studies
+                  .filter((s) => rows.some((r) => r.study === s))
+                  .map((s) => (
+                    <option selected={s === source} value={url(ids) + '&study=' + s.id + scope}>
+                      {s.title}
+                    </option>
+                  ))}
+              </select>
+              {selected.length > 1 && (
+                <a
+                  href={compareBase + (p.get('scope') === 'common' ? '' : '&scope=common')}
+                  class:list={['btn', 'small', { toggled: p.get('scope') === 'common' }]}
+                >
+                  {p.get('scope') === 'common' && <Check size={15} />}Shared rows only
+                </a>
+              )}
+            </div>
+          </div>
+          {filtered.length === 0 ? (
+            <div class="surface empty-state">
+              <h3>No shared rows in this selection</h3>
+              <p>
+                No single report includes every selected model. View all rows to inspect the sources
+                separately.
+              </p>
+              <a class="link" href={url(ids)}>
+                Show all scores
+              </a>
+            </div>
+          ) : (
+            <div class="surface">
+              <div class="table-scroll" role="region" aria-label="Scores by study" tabindex="0">
+                <table class="matrix">
+                  <thead>
+                    <tr>
+                      <th scope="col">Benchmark</th>
+                      {selected.map((m) => (
+                        <th scope="col">
+                          <a href={'/models/' + m.id}>
+                            <Provider maker={m.maker} size={24} />
+                            {m.name}
+                          </a>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  {sortedStudies.map((study) => (
+                    <tbody>
+                      <tr>
+                        <th scope="rowgroup" class="matrix-group" colspan={selected.length + 1}>
+                          <a href={study.url} rel="noreferrer" target="_blank">
+                            {study.title} <ArrowUpRight size={13} />
+                          </a>
+                          <span>{day(study.date)}</span>
+                        </th>
+                      </tr>
+                      {filtered
+                        .filter((r) => r.study === study)
+                        .map(({ test, values, best }) => (
+                          <tr>
+                            <th scope="row">
+                              <a href={boardURL(study, test) + '#leaderboard'}>{testTitle(test)}</a>
+                              <small>{test.metric}</small>
+                            </th>
+                            {values.map((value) => (
+                              <td class:list={['numeric', { missing: value == null }]}>
+                                {value != null ? (
+                                  <span
+                                    class:list={['heat', { best: value === best }]}
+                                    style={'--value:' + Math.round(value * 0.14) + '%'}
+                                  >
+                                    {percent(value)}
+                                    {value === best && (
+                                      <span class="sr-only"> Best reported in this selection</span>
+                                    )}
+                                  </span>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
+              <div class="source-strip">
+                <span class="flex">
+                  <Info size={14} />
+                  Highlighted cells show the highest reported value among selected models in that row. A dash
+                  means no score was reported.
+                </span>
+                <a href="/methodology">
+                  Methodology <ArrowRight size={14} />
+                </a>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : (
+        <div class="surface empty-state">
+          <GitCompareArrows />
+          <h3>Choose models with published scores</h3>
+          <p>Individual deployments can be compared on the Archive runs tab.</p>
+        </div>
+      )}
+    </>
+  )}
+</Layout>

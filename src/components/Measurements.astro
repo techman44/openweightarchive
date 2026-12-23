@@ -1,0 +1,90 @@
+---
+import type { BenchlabRecord } from '../../lib/server/benchlab';
+import { format } from '../../lib/explorer';
+interface Props {
+  data: BenchlabRecord['performance'];
+  name: string;
+}
+const { data: p, name } = Astro.props;
+const rates = [
+  ['First token', 'ttft_ms', p.average_ttft_ms, ' ms'],
+  ['First visible text', 'visible_ms', p.average_visible_ms, ' ms'],
+  ['Thinking time', 'thinking_ms', p.average_thinking_ms, ' ms'],
+  ['Request duration', 'elapsed_ms', p.average_elapsed_ms, ' ms'],
+  ['Time per output token', 'tpot_ms', p.average_tpot_ms, ' ms'],
+  ['Decode speed', 'tokens_s', p.average_tokens_s, ' tok/s'],
+] as const;
+const counters = [
+  ['Input tokens', 'prompt_tokens'],
+  ['Output tokens', 'completion_tokens'],
+  ['Reasoning tokens', 'reasoning_tokens'],
+  ['Cache reads', 'cached_tokens'],
+  ['Cache writes', 'cache_write_tokens'],
+  ['Tool calls', 'tool_count'],
+] as const;
+---
+
+<section class="surface report">
+  <div class="between">
+    <h2>{name} measurements</h2>
+    <span class="tag neutral">{format(p.calls)} calls</span>
+  </div>
+  <div class="readings">
+    <div class="table-scroll">
+      <table class="measure">
+        <thead>
+          <tr>
+            <th>Timing</th>
+            <th>Mean</th>
+            <th>Calls</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rates.map(([label, key, value, unit]) => (
+            <tr>
+              <th scope="row">{label}</th>
+              <td>{format(value, unit, 2)}</td>
+              <td>{format(p.coverage[key])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-scroll">
+      <table class="measure">
+        <thead>
+          <tr>
+            <th>Usage</th>
+            <th>Reported sum</th>
+            <th>Calls</th>
+          </tr>
+        </thead>
+        <tbody>
+          {counters.map(([label, key]) => (
+            <tr>
+              <th scope="row">{label}</th>
+              <td>{format(p.reported_totals[key])}</td>
+              <td>{format(p.coverage[key])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="call-details">
+    <span>
+      Cached input <b>{p.cache_ratio == null ? '—' : format(100 * p.cache_ratio, '%', 2)}</b>
+    </span>
+    <span>
+      Failed calls <b>{format(p.failed)}</b>
+    </span>
+    <span>
+      Output limit reached <b>{format(p.truncated)}</b>
+    </span>
+  </div>
+  <p class="help">
+    The last column counts calls that reported each measurement. Means and sums use only those calls. The
+    cache share uses calls that reported both input and cache reads. Reasoning tokens may already be included
+    in output. A dash means the measurement was unavailable.
+  </p>
+</section>

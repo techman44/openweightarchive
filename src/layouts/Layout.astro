@@ -1,31 +1,190 @@
 ---
-import '@fontsource/archivo/400.css';
-import '@fontsource/archivo/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource-variable/inter/index.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import {
+  Search,
+  GitCompareArrows,
+  ChartColumn,
+  Boxes,
+  ArrowUpRight,
+  Menu,
+  Sun,
+  Moon,
+  Trophy,
+  History,
+  Plus,
+  ArrowRight,
+} from '@lucide/astro';
+import { directory, library, testTitle, boardURL } from '../../lib/explorer';
+import type { PublishedRecord } from '../../lib/server/benchlab';
 import '../styles/global.css';
-interface Props { title: string; description?: string; noindex?: boolean; }
-const { title, description = 'Open-weight model measurements and their evidence.', noindex = import.meta.env.OWA_PREVIEW === '1' } = Astro.props;
+interface Props {
+  title: string;
+  description?: string;
+  noindex?: boolean;
+  items?: PublishedRecord[];
+}
+const {
+  title,
+  description = 'Compare published LLM benchmarks, open-weight model releases, hardware measurements and independent evaluation results.',
+  noindex = false,
+  items = [],
+} = Astro.props;
 const path = Astro.url.pathname;
-const links = [['/', 'Register'], ['/benchmarks', 'Models'], ['/submit', 'Submissions'], ['/blog', 'Journal'], ['/admin', 'Admin']];
+const links = [
+  ['/', 'Leaderboard', Trophy],
+  ['/models', 'Models', Boxes],
+  ['/benchmarks', 'Benchmarks', ChartColumn],
+  ['/compare', 'Compare', GitCompareArrows],
+  ['/results', 'Results', History],
+] as const;
+const searchModels = directory(items);
+const choices = [
+  ...searchModels.map((x) => [x.name, x.maker, '/models/' + x.id, [x.href, x.id].join(' ')]),
+  ...library.map(({ study, test }) => [
+    testTitle(test),
+    study.publisher,
+    boardURL(study, test),
+    test.category,
+  ]),
+  ...[
+    ['Independent results', 'Archive', '/results', 'operator runs'],
+    ['Hardware', 'Decode speed', '/hardware', 'DGX Spark inference speed'],
+    ['Methodology', 'Guide', '/methodology', 'method protocol source'],
+    ['Journal', 'Archive', '/blog', 'articles news'],
+    ['Submit a result', 'Community', '/submit', 'upload submission'],
+  ],
+];
+const canonical = new URL(path, Astro.site);
 ---
+
 <!doctype html>
-<html lang="en-AU">
-<head>
-  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content={description} /><meta name="theme-color" content="#16181c" />
-  {noindex && <meta name="robots" content="noindex, nofollow" />}
-  <link rel="canonical" href={new URL(path, Astro.site)} /><title>{title} · OpenWeightArchive</title>
-</head>
-<body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <a class="wordmark" href="/" aria-label="OpenWeightArchive home">OWA</a>
-    <p class="rail-label">OpenWeightArchive<br />Model measurement index</p>
-    <nav class="nav" aria-label="Main navigation">{links.map(([href, label]) => <a href={href} aria-current={(href === '/' ? path === '/' : path.startsWith(href) || href === '/benchmarks' && path.startsWith('/models/')) ? 'page' : undefined}>{label}</a>)}</nav>
-    <div class="telemetry"><p>Archive telemetry</p><dl><div><dt>Arm count</dt><dd>02 measured</dd></div><div><dt>Last ingest</dt><dd>2026-10-21</dd></div><div><dt>ct-bench</dt><dd>Snapshot</dd></div></dl><span>Preview / partial coverage</span></div>
-  </header>
-  <div class="shell"><main id="main" tabindex="-1"><slot /></main>
-    <footer class="site-footer"><p>OpenWeightArchive / Sydney, Australia</p><nav aria-label="Footer"><a href="/blog/how-we-record-a-score">Recording method</a><a href="/submit">Submit evidence</a></nav></footer>
-  </div>
-</body>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title + ' · OpenWeightArchive'} />
+    <meta property="og:description" content={description} />
+    {(noindex || import.meta.env.OWA_PREVIEW === '1') && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="canonical" href={canonical} />
+    <title>{title} · OpenWeightArchive</title>
+    <script is:inline>
+      try {
+        if (localStorage.getItem('owa-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    <header class="site-header">
+      <div class="container head-inner">
+        <a class="wordmark" href="/" aria-label="OpenWeightArchive home">
+          <img src="/mark.svg" width="31" height="31" alt="" />
+          <span>
+            OpenWeight<span>Archive</span>
+          </span>
+        </a>
+        <button type="button" data-lookup class="search-field" aria-label="Search models and benchmarks">
+          <Search size={17} />
+          <span>Search models, benchmarks…</span>
+          <kbd>⌘ K</kbd>
+        </button>
+        <nav id="desktop-nav" class="nav" aria-label="Main navigation">
+          {links.map(([href, label, Icon]) => (
+            <a
+              href={href}
+              aria-current={
+                (
+                  href === '/'
+                    ? path === '/'
+                    : path.startsWith(href) || (label === 'Results' && path === '/hardware')
+                )
+                  ? 'page'
+                  : undefined
+              }
+            >
+              <Icon size={16} />
+              {label}
+            </a>
+          ))}
+        </nav>
+        <button class="icon-action theme" aria-label="Switch color theme">
+          <Moon size={18} class="theme-moon" />
+          <Sun size={18} class="theme-sun" />
+        </button>
+        <button
+          class="icon-action mobile-menu"
+          aria-label="Menu"
+          aria-expanded="false"
+          aria-controls="desktop-nav"
+        >
+          <Menu size={21} />
+        </button>
+      </div>
+    </header>
+    <main class="container" id="main" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="container footer-line">
+        <div>
+          <a class="wordmark" href="/">
+            <img src="/mark.svg" width="24" height="24" alt="" />
+            <span>
+              OpenWeight<span>Archive</span>
+            </span>
+          </a>
+          <p>Model benchmarks and the evidence behind them.</p>
+        </div>
+        <nav aria-label="Footer">
+          <a href="/methodology">Methodology</a>
+          <a href="/blog">Journal</a>
+          <a href="/hardware">Hardware</a>
+          <a href="/api/scores">
+            Data API <ArrowUpRight size={13} />
+          </a>
+          <a href="/submit" class="btn">
+            <Plus size={15} />
+            Submit result
+          </a>
+        </nav>
+      </div>
+    </footer>
+    <dialog class="lookup" id="lookup" aria-label="Find a model or benchmark">
+      <div class="search-line">
+        <Search size={20} />
+        <input
+          type="search"
+          aria-label="Search the archive"
+          autocomplete="off"
+          placeholder="Find models, benchmarks or pages…"
+        />
+        <button class="keybtn" aria-label="Close search">
+          Esc
+        </button>
+      </div>
+      <div class="search-list" data-entries={JSON.stringify(choices)}></div>
+      <p class="search-hint">↑ ↓ Navigate　 ↵ Open　 Esc Close</p>
+    </dialog>
+    <div class="tray" id="selection" hidden>
+      <strong></strong>
+      <div class="tray-items"></div>
+      <button class="link clear" type="button">
+        Clear
+      </button>
+      <a class="btn primary" href="/compare">
+        Compare <ArrowRight size={15} />
+      </a>
+    </div>
+    <div class="toast" role="status" hidden></div>
+    <script>
+      import '../scripts/shell';
+    </script>
+  </body>
 </html>

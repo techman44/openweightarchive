@@ -1,0 +1,100 @@
+---
+import { ArrowUpRight, Cpu, CalendarDays } from '@lucide/astro';
+import {
+  directory,
+  sameModel,
+  quant,
+  system,
+  coverage,
+  status,
+  day,
+  quality,
+  unit,
+  format,
+} from '../../lib/explorer';
+import type { PublishedRecord } from '../../lib/server/benchlab';
+import Provider from './Provider.astro';
+interface Props {
+  item: PublishedRecord;
+  selectable?: boolean;
+}
+const { item, selectable = false } = Astro.props;
+const { model, benchmark, result, performance } = item.record;
+const match = directory([item]).find((m) => sameModel(m, model));
+const label = status(item);
+const hasScore = item.record.comparability.full_score && result.score != null;
+---
+
+<article
+  class="run-card"
+  data-searchable={[
+    model.name,
+    model.hf_repo,
+    model.engine,
+    model.hardware,
+    model.quantization,
+    benchmark.name,
+    benchmark.harness,
+    match?.maker,
+  ].join(' ')}
+  data-kind={label}
+  data-benchmark={benchmark.id}
+  data-device={model.hardware || 'unknown'}
+>
+  <div class="flex card-lead">
+    {selectable && (
+      <input
+        type="checkbox"
+        value={item.id}
+        data-select="runs"
+        data-label={model.name + ' · ' + benchmark.name}
+        aria-label={'Compare run for ' + model.name + ' on ' + benchmark.name}
+      />
+    )}
+    <Provider maker={match?.maker || model.name} size={40} />
+    <div class="grow">
+      <a class="strong" href={'/results/' + item.id}>
+        {model.name}
+      </a>
+      <small>{[benchmark.name, quant(item)].filter(Boolean).join(' · ')}</small>
+    </div>
+    <span class:list={['tag', label === 'Partial' ? 'warn' : label === 'Full run' ? 'green' : 'neutral']}>
+      {label}
+    </span>
+    <a class="icon-action" href={'/results/' + item.id} aria-label={'View ' + benchmark.name + ' record'}>
+      <ArrowUpRight size={18} />
+    </a>
+  </div>
+  <div class="run-stats">
+    <div>
+      <small>{!hasScore ? 'Saved ' + unit(item) : benchmark.metric}</small>
+      <b>{!hasScore ? coverage(item) : quality(item)}</b>
+    </div>
+    <div>
+      <small>{!hasScore ? 'Coverage' : 'Saved ' + unit(item)}</small>
+      <b>{!hasScore ? format(result.coverage * 100, '%', 2) : coverage(item)}</b>
+    </div>
+    <div>
+      <small>Model calls</small>
+      <b>{format(performance.calls)}</b>
+    </div>
+    <div>
+      <small>Avg. first token</small>
+      <b>{format(performance.average_ttft_ms, ' ms')}</b>
+    </div>
+    <div>
+      <small>Avg. decode</small>
+      <b>{format(performance.average_tokens_s, ' tok/s', 1)}</b>
+    </div>
+  </div>
+  <div class="run-foot">
+    <span>
+      <Cpu size={14} />
+      {system(item)}
+    </span>
+    <span>
+      <CalendarDays size={14} />
+      {day(item.published_at)}
+    </span>
+  </div>
+</article>
