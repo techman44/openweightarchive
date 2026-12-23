@@ -1,18 +1,19 @@
 ---
 import type { BenchlabRecord } from '../../lib/server/benchlab';
-import { format } from '../../lib/explorer';
+import { format, requestRate } from '../../lib/explorer';
 interface Props {
   data: BenchlabRecord['performance'];
   name: string;
 }
 const { data: p, name } = Astro.props;
+const paired = requestRate(p);
 const rates = [
   ['First token', 'ttft_ms', p.average_ttft_ms, ' ms'],
   ['First visible text', 'visible_ms', p.average_visible_ms, ' ms'],
   ['Thinking time', 'thinking_ms', p.average_thinking_ms, ' ms'],
   ['Request duration', 'elapsed_ms', p.average_elapsed_ms, ' ms'],
   ['Time per output token', 'tpot_ms', p.average_tpot_ms, ' ms'],
-  ['Decode speed', 'tokens_s', p.average_tokens_s, ' tok/s'],
+  ['Stream decode', 'tokens_s', p.average_tokens_s, ' tok/s'],
 ] as const;
 const counters = [
   ['Input tokens', 'prompt_tokens'],
@@ -35,11 +36,18 @@ const counters = [
         <thead>
           <tr>
             <th>Timing</th>
-            <th>Mean</th>
+            <th>Value</th>
             <th>Calls</th>
           </tr>
         </thead>
         <tbody>
+          {paired && (
+            <tr>
+              <th scope="row">Output per request second</th>
+              <td>{format(paired.value, ' tok/s', 2)}</td>
+              <td>{format(paired.count)}</td>
+            </tr>
+          )}
           {rates.map(([label, key, value, unit]) => (
             <tr>
               <th scope="row">{label}</th>
@@ -83,8 +91,10 @@ const counters = [
     </span>
   </div>
   <p class="help">
-    The last column counts calls that reported each measurement. Means and sums use only those calls. The
-    cache share uses calls that reported both input and cache reads. Reasoning tokens may already be included
-    in output. A dash means the measurement was unavailable.
+    Output per request second includes first-token wait and uses only calls reporting both duration and
+    tokens. Stream decode uses the first and last streamed events. Buffered tools can inflate that rate. The
+    last column counts calls that reported each measurement. Means and sums use only those calls. The cache
+    share uses calls that reported both input and cache reads. Reasoning tokens may already be included in
+    output. A dash means the measurement was unavailable.
   </p>
 </section>

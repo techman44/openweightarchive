@@ -13,6 +13,23 @@ export const scores = library.reduce(
   0,
 );
 export const tests = [...new Map(library.map(({ test }) => [test.id, test])).values()];
+export const requestRate = (p: PublishedRecord['record']['performance']) => {
+  const pair = p.request_window;
+  if (pair) return { value: (pair.completion_tokens * 1e6) / pair.elapsed_us, count: pair.calls };
+  // A legacy record can only supply a paired rate if both fields cover *every* call.
+  if (
+    !p.failed &&
+    p.calls > 0 &&
+    p.coverage.completion_tokens === p.calls &&
+    p.coverage.elapsed_ms === p.calls &&
+    p.totals.completion_tokens !== null &&
+    p.average_elapsed_ms &&
+    p.average_elapsed_ms > 0
+  ) {
+    return { value: (p.totals.completion_tokens * 1000) / (p.calls * p.average_elapsed_ms), count: p.calls };
+  }
+  return null;
+};
 export const defaultStudy = 'inkling-2-small';
 export const defaultTest = 'deepswe-1-1';
 export const highlights = [
@@ -34,7 +51,9 @@ export const day = (value: string | null) =>
     : 'Undated';
 export const compactName = (m: StudyModel) => m.name.replace(/^(DeepSeek|Qwen|MiniMax)-/, '$1 ');
 export const testTitle = (test: StudyRow) =>
-  tests.some(other=>other.name===test.name && other.id!==test.id) ? test.name + ' · ' + test.metric : test.name;
+  tests.some((other) => other.name === test.name && other.id !== test.id)
+    ? test.name + ' · ' + test.metric
+    : test.name;
 export const boardURL = (s: Study, t: StudyRow) => '/?study=' + s.id + '&test=' + t.id;
 export const compareURL = (ids: string[], mode = 'models') => '/compare?' + mode + '=' + ids.join(',');
 export const relative = (m: StudyModel) => '/models/' + m.id;
