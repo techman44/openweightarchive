@@ -1,0 +1,114 @@
+---
+import { Info, ArrowUpRight, ArrowRight } from '@lucide/astro';
+import { canCompare, status, format, quality, coverage, system, day } from '../../lib/explorer';
+import type { PublishedRecord } from '../../lib/server/benchlab';
+interface Props {
+  records: PublishedRecord[];
+}
+const { records } = Astro.props;
+const matched = canCompare(records);
+const rows = records.map((item) => {
+  const { model, protocol, benchmark, evidence, performance: p, result, judge } = item.record;
+  return {
+    Coverage: coverage(item),
+    Status: status(item),
+    Benchmark: benchmark.name,
+    Release: benchmark.version,
+    Harness: benchmark.harness,
+    'Model precision': model.quantization,
+    Hardware: system(item),
+    Engine: model.engine,
+    'Trials per item': protocol.trials,
+    'Output cap per call': format(protocol.settings.max_tokens),
+    'Context limit': format(protocol.settings.context_limit),
+    Temperature: protocol.settings.temperature,
+    'Top-p': protocol.settings.top_p,
+    Seed: protocol.settings.seed,
+    Thinking: protocol.settings.thinking,
+    Effort: protocol.settings.effort,
+    Judge: judge?.name,
+    Resolved: result.passed == null ? null : format(result.passed) + ' / ' + format(result.graded),
+    'Model calls': format(p.calls),
+    'Failed calls': format(p.failed),
+    'Truncated calls': format(p.truncated),
+    'Mean first token': format(p.average_ttft_ms, ' ms', 1),
+    'Mean first visible text': format(p.average_visible_ms, ' ms'),
+    'Mean thinking time': format(p.average_thinking_ms, ' ms'),
+    'Mean decode speed': format(p.average_tokens_s, ' tok/s', 1),
+    'Reported input': format(p.reported_totals.prompt_tokens),
+    'Reported output': format(p.reported_totals.completion_tokens),
+    'Reported reasoning': format(p.reported_totals.reasoning_tokens),
+    'Reported cache reads': format(p.reported_totals.cached_tokens),
+    'Tool calls': format(p.reported_totals.tool_count),
+    'Protocol hash': evidence.protocol_sha256.slice(0, 14) + '…',
+    Published: day(item.published_at),
+  };
+});
+const keys = rows.length ? (Object.keys(rows[0]) as (keyof (typeof rows)[number])[]) : [];
+const best = matched ? Math.max(...records.map((r) => r.record.result.score!)) : null;
+---
+
+{records.length < 2 ? (
+  <div class="surface empty-state">
+    <h3>
+      {records.length ? 'Add another published run to compare' : 'Select at least two published results'}
+    </h3>
+    <p>Compare a model across machines, engines or precisions. Partial results stay unranked.</p>
+    <a class="link" href="/results">
+      Browse results <ArrowRight size={14} />
+    </a>
+  </div>
+) : (
+  <>
+    <p class="notice">
+      <Info size={16} />
+      {matched
+        ? 'These scored runs share a test, protocol, task selection and judge. Check deployment details before interpreting differences.'
+        : 'Side-by-side inspection only. A score comparison needs complete results with matching benchmark, protocol, selection and judge.'}
+    </p>
+    <div class="surface">
+      <div class="table-scroll" role="region" aria-label="Archive run comparison" tabindex="0">
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th>Measurement</th>
+              {records.map((item) => (
+                <th>
+                  <a href={'/results/' + item.id}>
+                    {item.record.model.name} <ArrowUpRight size={13} />
+                  </a>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {matched && (
+              <tr>
+                <th scope="row">{records[0].record.benchmark.metric}</th>
+                {records.map((item) => (
+                  <td>
+                    <span class:list={['heat', { best: item.record.result.score === best }]}>
+                      {quality(item)}
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            )}
+            {keys.map((key) => (
+              <tr>
+                <th scope="row">{key}</th>
+                {rows.map((r) => (
+                  <td>{r[key] ?? '—'}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p class="help">
+      Each timing uses the calls reporting it. Token sums may cover fewer calls than the whole run. Check each
+      record for reporting counts.
+    </p>
+  </>
+)}

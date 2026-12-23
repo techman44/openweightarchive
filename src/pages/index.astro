@@ -1,28 +1,448 @@
 ---
-import { getCollection } from 'astro:content';
+import {
+  GitCompareArrows,
+  ChartNoAxesColumn,
+  ArrowRight,
+  ArrowUpRight,
+  ArrowDown,
+  ArrowUp,
+  Link2,
+  Download,
+  Code2,
+  SquareTerminal,
+  Atom,
+  ChevronDown,
+  Info,
+  Table2,
+  BookOpen,
+  CircleHelp,
+} from '@lucide/astro';
 import Layout from '../layouts/Layout.astro';
-import Register from '../components/Register.astro';
-import { registerRows } from '../../lib/register';
-const [models, benchmarks] = await Promise.all([getCollection('models'), getCollection('benchmarks')]);
-const rows = registerRows(benchmarks.map(entry => entry.data), models.map(entry => entry.data));
-const fastest = Math.max(...rows.filter(row => row.unit === 'tok/s' && row.score !== null).map(row => row.score!));
-const metrics = [
-  { value: String(models.length).padStart(2, '0'), label: 'Models tracked', note: '2 measured engine arms' },
-  { value: String(benchmarks.length).padStart(2, '0'), label: 'Benchmark runs', note: 'Archived suite records' },
-  { value: '00', label: 'Verified submissions', note: 'Community intake / none' },
-  { value: fastest.toFixed(1), label: 'Fastest tok/s', note: 'Structured / median of 3' },
-  { value: '—', label: 'HLE frontier', note: '2,158q / nightly scheduled' },
-];
-const queue = ['TensorFold 512K', 'Qwen3.8-27B NVFP4', 'Muse Glimmer 30B', 'Nemotron 3.5 Lightning', 'Nemotron 3.5 Bolt', 'Nemotron 3.5 SuperVL', 'GLM-5.3-Flash', 'gpt-oss-120b', 'Qwen3.5-35B-A3B'];
+import Provider from '../components/Provider.astro';
+import RunCard from '../components/RunCard.astro';
+import { studies } from '../../lib/references';
+import {
+  library,
+  board,
+  highlights,
+  models,
+  tests,
+  scores,
+  rank,
+  percent,
+  boardURL,
+  day,
+  testTitle,
+  compareURL,
+} from '../../lib/explorer';
+import { archive } from '../../lib/server/library';
+export const prerender = false;
+const params = Astro.url.searchParams;
+const active = board(params.get('study'), params.get('test'));
+const { study, test } = active;
+const { items, offline } = await archive();
+const entries = rank(active);
+const icons = [Code2, SquareTerminal, Atom];
+const sameTest = library.filter((e) => e.test.id === test.id);
+const metricList = study.rows;
+const selectedOrder = params.get('order') || 'rank';
+const sortBy = ['model', 'parameters', 'active', 'rank'].includes(selectedOrder) ? selectedOrder : 'rank';
+const reverse = params.get('direction') === 'desc';
+const chart = params.get('view') === 'chart';
+const url = (key: string, value: string) => {
+  const p = new URLSearchParams(params);
+  p.set(key, value);
+  if (key === 'order') p.set('direction', value === sortBy && !reverse ? 'desc' : 'asc');
+  return '/?' + p.toString() + '#leaderboard';
+};
+const param = (s?: string) => (s ? parseFloat(s) * (s.endsWith('T') ? 1000 : 1) : 0);
+const sorted = entries.slice().sort((a, b) => {
+  if (sortBy === 'model') return a.model.name.localeCompare(b.model.name);
+  if (sortBy === 'parameters' || sortBy === 'active') return param(b.model[sortBy]) - param(a.model[sortBy]);
+  return (a.rank ?? 100) - (b.rank ?? 100);
+});
+if (reverse) sorted.reverse();
+const leaders = entries
+  .filter((row) => row.score != null)
+  .slice(0, 3)
+  .map((row) => row.model.id);
+const shots = [
+  ['rank', 'Rank'],
+  ['model', 'Model'],
+  ['parameters', 'Parameters'],
+  ['active', 'Active'],
+] as const;
 ---
-<Layout title="Register">
-  <h1 class="sr-only">Model measurement register</h1>
-  <section class="kpi-strip" aria-label="Collection metrics">{metrics.map(metric => <div class="kpi"><span class="kpi-value">{metric.value}</span><span class="kpi-label">{metric.label}</span><span class="kpi-note">{metric.note}</span></div>)}</section>
-  <section id="register" class="register-section" aria-labelledby="register-title">
-    <div class="register-heading"><h2 id="register-title">Register</h2><span class="mono muted">ct-bench / snapshot 2026-10-21</span></div>
-    <p class="notice">Operator-verified measurements, not independent replication. Classics: partial coverage; coding and ARC re-running at 8,192 tokens. Speed summaries supplied by operator; source logs linked where available.</p>
-    <Register rows={rows} />
+
+<Layout title="LLM leaderboard" items={items}>
+  <div class="page-heading home-heading">
+    <div>
+      <h1>Model leaderboard</h1>
+      <div class="metrics-inline">
+        <a href="/models">{models.length} models</a>
+        <i></i>
+        <a href="/benchmarks">{tests.length} benchmarks</a>
+        <i></i>
+        <a href="/methodology#sources">{scores} published scores</a>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn muted-button" href="/methodology">
+        <BookOpen size={16} />
+        Methodology
+      </a>
+      <a class="btn primary" href={compareURL(leaders)}>
+        <GitCompareArrows size={17} />
+        Compare models
+      </a>
+    </div>
+  </div>
+  <section class="featured" aria-label="Featured benchmark leaders">
+    {highlights.map((entry, i) => {
+      const circle = rank(entry).filter((r) => r.score != null);
+      const best = circle[0];
+      const Icon = icons[i];
+      return (
+        <a
+          href={boardURL(entry.study, entry.test) + '#leaderboard'}
+          class:list={['highlight', 'tone-' + i, { current: active === entry }]}
+          aria-current={active === entry ? 'true' : undefined}
+        >
+          <div class="high-top">
+            <span class="feature-icon">
+              <Icon size={17} />
+            </span>
+            <strong>{entry.test.name}</strong>
+            <ArrowUpRight size={16} />
+          </div>
+          <div class="high-bottom">
+            <div>
+              <div class="feature-score">
+                {best.score!.toFixed(1)}
+                <em>%</em>
+              </div>
+              <div class="flex mini-model">
+                <Provider maker={best.model.maker} size={17} plain />
+                {best.model.name}
+              </div>
+            </div>
+            <svg
+              class="mini-plot"
+              viewBox="0 0 114 68"
+              role="img"
+              aria-label={'Scores in ' + entry.study.title + ', ascending'}
+            >
+              {circle
+                .slice()
+                .reverse()
+                .map((r, j) => {
+                  const h = 0.62 * r.score!,
+                    step = 110 / circle.length;
+                  return (
+                    <rect
+                      x={3 + j * step}
+                      y={65 - h}
+                      width={step - 5}
+                      height={h}
+                      rx="3.5"
+                      fill="currentColor"
+                      opacity={j === circle.length - 1 ? 1 : 0.2 + (j * 0.33) / (circle.length - 1)}
+                    >
+                      <title>{r.model.name} · {percent(r.score)}</title>
+                    </rect>
+                  );
+                })}
+            </svg>
+          </div>
+        </a>
+      );
+    })}
   </section>
-  <section class="section" aria-labelledby="queue-title"><div class="register-heading"><h2 id="queue-title">Evaluation queue</h2><span class="muted">No scores until completed</span></div><ul class="queue-list">{queue.map(name => <li><span>{name}</span><span class="status">queued</span><span class="mono muted">—</span></li>)}</ul>
-  <p class="help">HLE / 2,158 questions / text-only. Nightly schedule begins 21 October; no completed frontier score published.</p></section>
+  <section id="leaderboard" class="board">
+    <div class="tabbar">
+      <div class="tabs" aria-label="Choose evidence">
+        <a aria-current="page" href="/">
+          <Table2 size={17} />
+          Published scores
+        </a>
+        <a href="/results">
+          <ChartNoAxesColumn size={17} />
+          Archive runs
+          {items.length > 0 && <span class="count">{items.length === 100 ? '100+' : items.length}</span>}
+        </a>
+        <a href="/hardware">Hardware</a>
+      </div>
+      <div class="actions">
+        <button
+          class="btn small"
+          data-copy
+          aria-label="Share leaderboard"
+          title="Copy the address of this leaderboard"
+        >
+          <Link2 size={15} />
+          Share
+        </button>
+        <a
+          class="btn small"
+          aria-label="Download leaderboard CSV"
+          href={'/api/scores?format=csv&study=' + study.id + '&test=' + test.id}
+          download
+        >
+          <Download size={15} />
+          CSV
+        </a>
+      </div>
+    </div>
+    <div class="board-tools">
+      <div class="select-wrap">
+        <label for="task">Benchmark</label>
+        <div class="select-value">
+          <span>{testTitle(test)}</span>
+          <ChevronDown size={15} />
+        </div>
+        <select data-navigate aria-label="Benchmark" id="task">
+          {Array.from(new Set(tests.map((t) => t.category))).map((cat) => (
+            <optgroup label={cat}>
+              {tests
+                .filter((t) => t.category === cat)
+                .map((t) => {
+                  const target =
+                    library.find((e) => e.test.id === t.id && e.study.id === study.id) ||
+                    library.find((e) => e.test.id === t.id)!;
+                  return (
+                    <option selected={t.id === test.id} value={boardURL(target.study, t) + '#leaderboard'}>
+                      {testTitle(t)}
+                    </option>
+                  );
+                })}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <div class="select-wrap">
+        <label for="study">Source</label>
+        <div class="select-value">
+          <span>{study.publisher}</span>
+          <ChevronDown size={15} />
+        </div>
+        <select data-navigate aria-label="Source" id="study">
+          {sameTest.map((e) => (
+            <option value={boardURL(e.study, test) + '#leaderboard'} selected={study === e.study}>
+              {e.study.title}
+            </option>
+          ))}
+          {sameTest.length !== studies.length && (
+            <optgroup label="Other sources · switches test">
+              {studies
+                .filter((s) => !sameTest.some((e) => e.study === s))
+                .map((s) => (
+                  <option value={boardURL(s, s.rows[0]) + '#leaderboard'}>{s.title}</option>
+                ))}
+            </optgroup>
+          )}
+        </select>
+      </div>
+      <a href={'/benchmarks/' + test.id} class="subtle-link">
+        <CircleHelp size={15} />
+        About test
+      </a>
+      <div class="view-switch">
+        <a
+          title="Table view"
+          aria-label="Table view"
+          class:list={{ current: !chart }}
+          href={url('view', 'table')}
+        >
+          <Table2 size={17} />
+        </a>
+        <a
+          title="Chart view"
+          aria-label="Chart view"
+          class:list={{ current: chart }}
+          href={url('view', 'chart')}
+        >
+          <ChartNoAxesColumn size={18} />
+        </a>
+      </div>
+    </div>
+    <div class="surface board-surface">
+      {!chart ? (
+        <div class="table-scroll rank-wrap" role="region" aria-label="Model scores" tabindex="0">
+          <table class="ranking">
+            <caption class="sr-only">
+              {test.name}, ranked by {test.metric} within {study.title}
+            </caption>
+            <thead>
+              <tr>
+                <th class="select-col">
+                  <span class="sr-only">Compare</span>
+                </th>
+                {shots.map(([key, name]) => (
+                  <th scope="col" class={'col-' + key}>
+                    <a href={url('order', key)}>
+                      {name}
+                      {sortBy === key && (reverse ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
+                    </a>
+                  </th>
+                ))}
+                <th scope="col" class="score-title">
+                  <a href={url('order', 'rank')}>
+                    {test.metric} <ArrowDown size={14} />
+                  </a>
+                </th>
+                <th class="col-gap" title="Percentage points below the top result">
+                  Gap to top
+                </th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map(({ model, score, rank: place, gap }) => (
+                <tr>
+                  <td class="select-col">
+                    <input
+                      type="checkbox"
+                      data-select="models"
+                      data-label={model.name}
+                      value={model.id}
+                      aria-label={'Compare ' + model.name}
+                    />
+                  </td>
+                  <td class="col-rank">
+                    <span class={'rank rank-' + place}>{place ?? '—'}</span>
+                  </td>
+                  <th scope="row">
+                    <div class="model-label">
+                      <Provider maker={model.maker} />
+                      <div>
+                        <a href={'/models/' + model.id}>{model.name}</a>
+                        <small>
+                          {model.maker}
+                          <span class="subdot">·</span>
+                          {model.weights === 'open' ? 'Open weights' : 'Closed'}
+                        </small>
+                      </div>
+                    </div>
+                  </th>
+                  <td class="col-parameters numeric">{model.parameters || '—'}</td>
+                  <td class="col-active numeric">{model.active || '—'}</td>
+                  <td class="score-cell">
+                    <div class="score-content">
+                      <div class="track">{score != null && <div style={'width:' + score + '%'}></div>}</div>
+                      <strong>{percent(score)}</strong>
+                    </div>
+                  </td>
+                  <td class="col-gap numeric">
+                    {gap === null ? (
+                      '—'
+                    ) : gap === 0 ? (
+                      <span class="top-tag">Top</span>
+                    ) : (
+                      '−' + gap.toFixed(1) + ' pp'
+                    )}
+                  </td>
+                  <td class="jump">
+                    <a class="icon-action" href={'/models/' + model.id} aria-label={'Open ' + model.name}>
+                      <ArrowUpRight size={17} />
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div class="bars stack">
+          <div class="between">
+            <strong>{testTitle(test)}</strong>
+            <small>{test.metric} · 0–100%</small>
+          </div>
+          {entries.map(({ model, score }) => (
+            <div class="bar-row">
+              <a class="flex" href={'/models/' + model.id}>
+                <Provider maker={model.maker} size={28} />
+                {model.name}
+              </a>
+              <div class="track">
+                <div style={'width:' + (score ?? 0) + '%'}></div>
+              </div>
+              <strong>{percent(score)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="source-strip">
+        <div class="flex">
+          <Info size={15} />
+          <span>
+            Published by{' '}
+            <a href={study.url} target="_blank" rel="noreferrer">
+              {study.publisher} <ArrowUpRight size={13} />
+            </a>{' '}
+            · {day(study.date)}
+          </span>
+        </div>
+        <a href={'/compare?models=' + leaders.join(',') + '&study=' + study.id}>
+          Compare across {metricList.length} tests <ArrowRight size={14} />
+        </a>
+      </div>
+    </div>
+    <details class="note-panel">
+      <summary>
+        How this ranking works <ChevronDown size={14} />
+      </summary>
+      <p>
+        {test.note} {study.notes}
+      </p>
+      <p>
+        Ranks use the percentages in this table only. The gap is in percentage points. An em dash means no
+        published value. Check model cards for how active and total parameters are counted.
+      </p>
+    </details>
+  </section>
+  <section class="two-block">
+    <div>
+      <div class="section-heading">
+        <h2>Latest archive runs</h2>
+        <a class="link" href="/results">
+          All results <ArrowRight size={14} />
+        </a>
+      </div>
+      {offline ? (
+        <p class="notice">Archive runs are temporarily unavailable.</p>
+      ) : items.length ? (
+        items.slice(0, 2).map((item) => <RunCard item={item} />)
+      ) : (
+        <div class="surface empty-state">
+          <h3>Independent benchmarks</h3>
+          <p>Review measurements from two inference engines on dual DGX Sparks.</p>
+          <a class="link" href="/hardware">
+            Open hardware results <ArrowRight size={14} />
+          </a>
+        </div>
+      )}
+    </div>
+    <div>
+      <div class="section-heading">
+        <h2>Source reports</h2>
+        <a class="link" href="/methodology#sources">
+          View all <ArrowRight size={14} />
+        </a>
+      </div>
+      <div class="surface source-list">
+        {studies.slice(0, 4).map((s) => (
+          <a href={boardURL(s, s.rows[0]) + '#leaderboard'}>
+            <Provider maker={s.publisher} size={32} />
+            <span>
+              {s.title}
+              <small>
+                {day(s.date)} · {s.rows.length} benchmarks
+              </small>
+            </span>
+            <ArrowRight size={15} />
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
 </Layout>

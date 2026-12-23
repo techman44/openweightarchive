@@ -1,0 +1,170 @@
+---
+import { ArrowUpRight, GitCompareArrows, Search, SlidersHorizontal, Boxes, ArrowRight } from '@lucide/astro';
+import { directory, library, sameModel } from '../../../lib/explorer';
+import { archive } from '../../../lib/server/library';
+import Layout from '../../layouts/Layout.astro';
+import Provider from '../../components/Provider.astro';
+export const prerender = false;
+const { items, offline } = await archive();
+const all = directory(items);
+const makers = [...new Set(all.map((m) => m.maker))].sort();
+const cards = all.map((m) => {
+  const entries = library.filter(
+    ({ study, test }) => test.values[study.models.findIndex((v) => v.id === m.id)] != null,
+  );
+  const count = items.filter((x) => sameModel(m, x.record.model)).length;
+  const recent = entries[0]?.study.date;
+  return { m, entries, count, recent };
+});
+const p = Astro.url.searchParams;
+const order = p.get('sort') || 'latest';
+cards.sort((a, b) =>
+  order === 'scores'
+    ? b.entries.length - a.entries.length
+    : order === 'name'
+      ? a.m.name.localeCompare(b.m.name)
+      : b.count - a.count ||
+        String(b.recent || '').localeCompare(String(a.recent || '')) ||
+        b.entries.length - a.entries.length,
+);
+---
+
+<Layout title="Models" items={items}>
+  <div class="page-heading">
+    <div>
+      <h1>Models</h1>
+      <p>
+        Explore {all.length} models from {makers.length} publishers. Select up to four to compare results.
+      </p>
+    </div>
+    <a href="/compare" class="btn primary">
+      <GitCompareArrows size={16} />
+      Compare models
+    </a>
+  </div>
+  {offline && (
+    <p class="notice">Independent results are temporarily unavailable. Showing publisher records.</p>
+  )}
+  <section data-filter-area>
+    <div class="tools">
+      <label class="query">
+        <Search size={17} />
+        <input
+          type="search"
+          data-filter-q
+          placeholder="Search model, publisher or repository"
+          aria-label="Find a model"
+          value={p.get('q') || ''}
+        />
+      </label>
+      <select data-filter-by="access" aria-label="Weights">
+        <option value="">All access types</option>
+        <option value="open" selected={p.get('access') === 'open'}>
+          Open weights
+        </option>
+        <option value="closed" selected={p.get('access') === 'closed'}>
+          Closed models
+        </option>
+        {cards.some((c) => c.m.weights === 'unknown') && (
+          <option value="unknown" selected={p.get('access') === 'unknown'}>
+            Other
+          </option>
+        )}
+      </select>
+      <select data-filter-by="maker" aria-label="Publisher">
+        <option value="">All publishers</option>
+        {makers.map((m) => (
+          <option selected={m === p.get('maker')} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+      <select data-filter-sort aria-label="Sort models">
+        <option value="/models" selected={order === 'latest'}>
+          Recent reports
+        </option>
+        <option value="/models?sort=scores" selected={order === 'scores'}>
+          Most scores
+        </option>
+        <option value="/models?sort=name" selected={order === 'name'}>
+          Name A–Z
+        </option>
+      </select>
+    </div>
+    <div class="filter-caption">
+      <span>
+        <strong data-showing>{cards.length}</strong> models
+      </span>
+      <button class="subtle-link" data-reset>
+        <SlidersHorizontal size={14} />
+        Reset filters
+      </button>
+    </div>
+    <div class="box-grid">
+      {cards.map(({ m, entries, count }) => (
+        <article
+          class="box-card model-card"
+          data-searchable={[m.name, m.maker, m.id, m.href].join(' ')}
+          data-maker={m.maker}
+          data-access={m.weights}
+        >
+          <div class="flex">
+            <Provider maker={m.maker} size={39} />
+            <div class="grow">
+              <small>{m.maker}</small>
+              <a class="box-title" href={'/models/' + m.id}>
+                {m.name}
+              </a>
+            </div>
+            <input
+              type="checkbox"
+              data-select="models"
+              value={m.id}
+              data-label={m.name}
+              aria-label={'Compare ' + m.name}
+            />
+          </div>
+          <div class="flex wrap">
+            <span class:list={['tag', m.weights === 'open' ? 'green' : 'neutral']}>
+              {m.weights === 'open'
+                ? 'Open weights'
+                : m.weights === 'closed'
+                  ? 'Closed'
+                  : 'Access unconfirmed'}
+            </span>
+            {m.parameters && <span class="tag neutral">{m.parameters} total</span>}
+            {m.active && <span class="tag neutral">{m.active} active</span>}
+          </div>
+          <div class="between box-foot">
+            <a class="subtle-link" href={'/models/' + m.id}>
+              {entries.length} scores
+              {count > 0 ? ' · ' + count + ' archive ' + (count === 1 ? 'run' : 'runs') : ''}{' '}
+              <ArrowRight size={13} />
+            </a>
+            {m.href && (
+              <a href={m.href} class="subtle-link" rel="noreferrer" target="_blank">
+                {m.href.startsWith('https://huggingface.co/') ? (
+                  <>
+                    <Provider maker="Hugging Face" size={16} plain />
+                    Hugging Face
+                  </>
+                ) : (
+                  'Publisher'
+                )}{' '}
+                <ArrowUpRight size={13} />
+              </a>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+    <div class="surface empty-state" data-none hidden>
+      <Boxes />
+      <h2>No matching models</h2>
+      <p>Search by a shorter name or try a different publisher.</p>
+      <button class="link" data-reset>
+        Clear filters
+      </button>
+    </div>
+  </section>
+</Layout>

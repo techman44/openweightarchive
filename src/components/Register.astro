@@ -25,7 +25,7 @@ const fixture = (row: RegisterRow) => manifest.find(entry => row.id.startsWith(`
           <td class="numeric score" data-value={row.score ?? ''}>{row.score === null ? '—' : row.score.toFixed(row.unit === 'tok/s' || row.unit === 's' ? 1 : 2)}<span class="cell-sub">{row.unit} / <span class:list={[['verified', 'pass'].includes(row.status) && 'verified']}>{row.status}</span></span></td>
           <td class="numeric" data-value={row.n || ''}>{row.n || '—'}</td>
           <td data-value={row.ts}><time class="mono" datetime={row.ts}>{row.ts.slice(0, 10)}</time></td>
-          <td><button class="evidence-toggle" data-evidence aria-expanded="false" aria-controls={`${id}-evidence-${index}`} hidden><span class="sr-only">Open evidence: </span>{row.provenance} <span aria-hidden="true">+</span></button><noscript><a href={`/fixtures/${fixture(row)}`}>Raw fixture</a></noscript></td>
+          <td><button class="evidence-toggle" data-evidence aria-expanded="false" aria-controls={`${id}-evidence-${index}`} hidden><span class="sr-only">Open evidence for </span>{row.provenance} <span aria-hidden="true">+</span></button><noscript><a href={`/fixtures/${fixture(row)}`}>Raw fixture</a></noscript></td>
         </tr>
         <tr class="drawer-row" id={`${id}-evidence-${index}`} hidden><td colspan="7"><div class="evidence-drawer">
           <div class="drawer-heading"><h3>Run evidence</h3><span class="mono muted">{row.arm}</span></div>
@@ -79,13 +79,13 @@ document.querySelectorAll<HTMLElement>('[data-register]').forEach(register => {
   const compare = () => {
     const selected = rows.filter(row => row.querySelector<HTMLInputElement>('[data-compare]')!.checked);
     boxes.forEach(box => { box.disabled = box.closest<HTMLElement>('[data-record]')!.dataset.score === '' || selected.length >= 3 && !box.checked; });
-    register.querySelector('[data-selection]')!.textContent = selected.length ? `${selected.length} selected. Select 2–3 records; clear selection to start again.` : '';
+    register.querySelector('[data-selection]')!.textContent = selected.length ? `${selected.length} selected. Select 2–3 records or clear the selection to start again.` : '';
     register.querySelector<HTMLElement>('[data-tray]')!.hidden = selected.length < 2;
     const bars = register.querySelector('[data-bars]')!; bars.replaceChildren();
     const sameUnits = selected.every(row => row.dataset.unit === selected[0].dataset.unit);
     const max = Math.max(...selected.map(row => Math.abs(Number(row.dataset.score))), 0.00001);
     const matching = selected.every(row => row.dataset.task === selected[0].dataset.task && row.dataset.suiteName === selected[0].dataset.suiteName && row.dataset.config === selected[0].dataset.config && row.dataset.unit === selected[0].dataset.unit);
-    register.querySelector('[data-comparison-note]')!.textContent = `${matching ? 'Matching task, suite and configuration.' : 'Different tasks or configurations: not a like-for-like ranking.'} ${sameUnits ? 'Bars show magnitude relative to the largest selection, not a ranking; seconds are lower-is-better.' : 'Bars hidden: mixed units cannot share a scale.'}`;
+    register.querySelector('[data-comparison-note]')!.textContent = `${matching ? 'Matching task, suite and configuration.' : 'The selected tasks or configurations differ.'} ${sameUnits ? 'Bars show size relative to the largest selection. Lower times are better.' : 'Bars are hidden because the units differ.'}`;
     selected.forEach(row => {
       const item = document.createElement('div'); item.className = 'compare-item';
       const label = document.createElement('span'); label.textContent = row.dataset.label!;

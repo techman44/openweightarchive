@@ -1,6 +1,110 @@
 ---
-import { getCollection } from 'astro:content';
+import {
+  Search,
+  ArrowRight,
+  SlidersHorizontal,
+  BookOpen,
+  Brain,
+  TerminalSquare,
+  CircleHelp,
+  Wrench,
+  Network,
+  ScanEye,
+} from '@lucide/astro';
 import Layout from '../layouts/Layout.astro';
-const models = await getCollection('models');
+import { library, categories, tests, testTitle } from '../../lib/explorer';
+const icons: Record<string, typeof Brain> = {
+  Coding: TerminalSquare,
+  Reasoning: Brain,
+  Knowledge: CircleHelp,
+  Tools: Wrench,
+  Agents: Network,
+  Instructions: BookOpen,
+  Vision: ScanEye,
+};
 ---
-<Layout title="Models"><header class="page-intro"><h1>Models</h1><p class="muted">Measured weights. Engine arms and configuration remain attached to each result.</p></header><ul class="model-list">{models.map(({data: model}) => <li><a href={`/models/${model.slug}`}>{model.name}</a><p>{model.summary}</p><span class="status">partial / 2 engine arms</span></li>)}</ul><p class="help">Upcoming models are listed in the <a href="/#queue-title">evaluation queue</a>; queued models have no measured scores.</p></Layout>
+
+<Layout title="Benchmarks">
+  <div class="page-heading">
+    <div>
+      <h1>Benchmarks</h1>
+      <p>
+        Find a test by task, version or metric. A change of split or scoring method gets a separate entry.
+      </p>
+    </div>
+    <a href="/methodology" class="btn">
+      <BookOpen size={15} />
+      Methodology
+    </a>
+  </div>
+  <section data-filter-area>
+    <div class="tools">
+      <label class="query">
+        <Search size={17} />
+        <input
+          data-filter-q
+          type="search"
+          aria-label="Find a benchmark"
+          placeholder="Search by test, version, task or metric"
+        />
+      </label>
+      <select data-filter-by="category" aria-label="Category">
+        <option value="">All categories</option>
+        {categories.map((c) => (
+          <option value={c}>{c}</option>
+        ))}
+      </select>
+      <a class="btn" href="/results">
+        Independent runs <ArrowRight size={15} />
+      </a>
+    </div>
+    <div class="filter-caption">
+      <span>
+        <strong data-showing>{tests.length}</strong> benchmarks
+      </span>
+      <button class="subtle-link" data-reset>
+        <SlidersHorizontal size={14} />
+        Reset filters
+      </button>
+    </div>
+    <div class="box-grid">
+      {tests.map((test) => {
+        const rows = library.filter((e) => e.test.id === test.id);
+        const n = rows.reduce((acc, e) => acc + e.test.values.filter((v) => v != null).length, 0);
+        const Icon = icons[test.category] ?? BookOpen;
+        return (
+          <a
+            class="box-card"
+            href={'/benchmarks/' + test.id}
+            data-searchable={[test.name, test.category, test.metric, test.note].join(' ')}
+            data-category={test.category}
+          >
+            <div class="flex">
+              <span class="test-icon">
+                <Icon size={19} />
+              </span>
+              <span class="tag neutral">{test.category}</span>
+              <ArrowRight size={16} class="push" />
+            </div>
+            <div>
+              <h3 class="box-title">{testTitle(test)}</h3>
+              <p>{test.note}</p>
+            </div>
+            <div class="between box-foot">
+              <small>
+                {n} scores · {rows.length} {rows.length === 1 ? 'source' : 'sources'}
+              </small>
+              <strong>{test.metric}</strong>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+    <div class="surface empty-state" data-none hidden>
+      <h2>No benchmarks found</h2>
+      <button class="link" data-reset>
+        Clear filters
+      </button>
+    </div>
+  </section>
+</Layout>

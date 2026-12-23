@@ -1,0 +1,99 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+import Register from '../components/Register.astro';
+import { registerRows } from '../../lib/register';
+import { ArrowRight, Link2, Cpu } from '@lucide/astro';
+const [models, benchmarks] = await Promise.all([getCollection('models'), getCollection('benchmarks')]);
+const rows = registerRows(
+  benchmarks.map((x) => x.data),
+  models.map((x) => x.data),
+);
+const groups = ['code', 'prose', 'structured'];
+const speed = rows
+  .filter((r) => r.unit === 'tok/s' && r.suite === 'Decode speed')
+  .sort((a, b) => a.arm.localeCompare(b.arm));
+const arms = [...new Set(speed.map((r) => r.arm))];
+const ceiling = Math.max(...speed.map((row) => row.score ?? 0));
+---
+
+<Layout title="Hardware and inference engines">
+  <div class="page-heading">
+    <div>
+      <h1>Hardware & engines</h1>
+      <p>Decode performance on two DGX Sparks with the same EXL3 2.9 bpw weights.</p>
+    </div>
+    <div class="actions">
+      <button data-copy class="btn">
+        <Link2 size={15} />
+        Share
+      </button>
+      <a class="btn primary" href="/models/deepseek-v4-1-flash-1017">
+        View model <ArrowRight size={15} />
+      </a>
+    </div>
+  </div>
+  <div class="tabbar">
+    <nav class="tabs">
+      <a href="/">Published scores</a>
+      <a href="/results">Archive runs</a>
+      <a aria-current="page" href="/hardware">
+        Hardware
+      </a>
+    </nav>
+  </div>
+  <section class="section surface report">
+    <div class="section-heading">
+      <div>
+        <div class="eyebrow">October 2026 · Engine comparison</div>
+        <h2>DeepSeek-V4.1-Flash-1017</h2>
+      </div>
+      <span class="tag neutral">
+        <Cpu size={14} />2 × DGX Spark · TP2
+      </span>
+    </div>
+    <div class="legend">
+      {arms.map((arm, i) => (
+        <span class={'series-' + i}>
+          <i></i>
+          {speed.find((row) => row.arm === arm)?.evidence?.engine || arm}
+        </span>
+      ))}
+    </div>
+    <div class="hardware-chart">
+      {groups.map((task) => (
+        <div>
+          <h3>{task}</h3>
+          <div>
+            {speed
+              .filter((r) => r.task === task)
+              .map((r, i) => (
+                <div class={'flex series-' + i}>
+                  <div class="track">
+                    <div style={'width:' + (100 * (r.score || 0)) / ceiling + '%'}></div>
+                  </div>
+                  <strong>{r.score?.toFixed(1)} tok/s</strong>
+                </div>
+              ))}
+          </div>
+        </div>
+      ))}
+    </div>
+    <p class="help">
+      Median of three greedy trials per workload, with a 512-token cap. Measurements come from operator
+      summaries. Original per-trial speed logs were unavailable. This comparison reflects the full serving
+      configurations.
+    </p>
+  </section>
+  <section class="section">
+    <div class="section-heading">
+      <h2>Historical records</h2>
+      <small>ct-bench · {benchmarks.length} runs</small>
+    </div>
+    <p class="help">
+      Select matching workloads to compare their values. Open evidence for configuration, raw JSON and notes.
+      Earlier operator labels describe checks on the submitted measurements.
+    </p>
+    <Register rows={rows} id="hardware" />
+  </section>
+</Layout>

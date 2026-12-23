@@ -1,0 +1,287 @@
+---
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Download,
+  Link2,
+  Copy,
+  FileCheck2,
+  Info,
+  GitCompareArrows,
+} from '@lucide/astro';
+import { publicResult } from '../../../lib/server/library';
+import {
+  status,
+  quality,
+  coverage,
+  day,
+  hf,
+  format,
+  directory,
+  sameModel,
+  system,
+  unit,
+  compareURL,
+} from '../../../lib/explorer';
+import Layout from '../../layouts/Layout.astro';
+import Provider from '../../components/Provider.astro';
+import Measurements from '../../components/Measurements.astro';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { item, offline } = await publicResult(Astro.params.id || '');
+if (offline)
+  return new Response('The archive is temporarily unavailable.', {
+    status: 503,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+if (!item)
+  return new Response('No public result at this address.', {
+    status: 404,
+    headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+const {
+  model,
+  benchmark,
+  result: r,
+  performance: p,
+  comparability,
+  evidence,
+  protocol,
+  judge,
+  publisher,
+} = item.record;
+const m = directory([item]).find((x) => sameModel(x, model));
+const repo = hf(model);
+const publicLabel = status(item);
+const full = comparability.full_score;
+const partial = publicLabel === 'Partial';
+const settings = protocol.settings;
+const tags: Record<string, string> = {
+  incomplete: 'Incomplete run',
+  errors: 'Run errors',
+  incomplete_grades: 'Missing grades',
+  failed_calls: 'Failed calls',
+  no_final_report: 'No final harness report',
+  missing_evidence: 'Missing evidence',
+  truncated: 'Output cap reached',
+  resumed: 'Resumed',
+  sample: 'Sample run',
+  identity_changed: 'Model identity changed',
+  operator_confirmed_on_resume: 'Deployment confirmed on resume',
+  performance_only: 'Performance only',
+};
+const info = [
+  ['Harness', benchmark.harness],
+  ['Release', benchmark.version],
+  ['Scope requested', protocol.scope === 'full' ? 'Full test' : 'Sample'],
+  ['Trials per item', protocol.trials],
+  ['Output cap per call', format(settings.max_tokens)],
+  ['Temperature', settings.temperature],
+  ['Top-p', settings.top_p],
+  ['Seed', settings.seed],
+  ['Effort', settings.effort],
+  ['Thinking setting', settings.thinking],
+  ['Context limit', format(settings.context_limit)],
+  ['Judge', judge?.name],
+  ['Judge output cap', settings.judge_max_tokens],
+  ['Group size', protocol.group_size],
+  ['Agents per group', protocol.agent_concurrency],
+  ['Overlap grading', protocol.overlap_groups == null ? null : protocol.overlap_groups ? 'Yes' : 'No'],
+  ['Prepare next group', protocol.prefetch_images == null ? null : protocol.prefetch_images ? 'Yes' : 'No'],
+].filter(([key, v]) => v != null || ['Temperature', 'Top-p', 'Seed', 'Context limit'].includes(String(key)));
+const facts = [
+  ['Status', r.status],
+  ['Hardware', system(item)],
+  ['Precision', model.quantization],
+  ['Serving engine', model.engine],
+  ['Model revision', model.hf_revision],
+  ['Public label', 'Operator reviewed'],
+  ['Publisher', publisher],
+  ['Published', day(item.published_at)],
+];
+const hashes = Object.entries({
+  record_sha256: item.id,
+  ...evidence,
+  gbench_revision: protocol.gbench_revision,
+}).filter(([, v]) => v);
+---
+
+<Layout
+  title={model.name + ' · ' + benchmark.name}
+  description={
+    benchmark.name +
+    ' on ' +
+    model.name +
+    '. ' +
+    coverage(item) +
+    ' ' +
+    unit(item) +
+    ' recorded. ' +
+    publicLabel +
+    '.'
+  }
+  items={[item]}
+>
+  <a href="/results" class="back subtle-link">
+    <ArrowLeft size={15} />
+    All archive runs
+  </a>
+  <header class="page-heading result-heading">
+    <div class="flex">
+      <Provider maker={m?.maker || model.name} size={56} />
+      <div class="grow">
+        <div class="eyebrow">Independent run · {day(item.published_at)}</div>
+        <h1>{model.name}</h1>
+        <p>{[benchmark.name, model.quantization, benchmark.harness].filter(Boolean).join(' · ')}</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" data-copy>
+        <Link2 size={15} />
+        Share
+      </button>
+      <a href={'/api/results/' + item.id + '?download=1'} class="btn" download>
+        <Download size={15} />
+        JSON
+      </a>
+      <a href={compareURL([item.id], 'runs')} class="btn primary">
+        <GitCompareArrows size={16} />
+        Compare
+      </a>
+    </div>
+  </header>
+  <div class="result-layout">
+    <div class="stack">
+      <section class="surface report">
+        <div class="between">
+          <h2>{benchmark.name}</h2>
+          <span class:list={['tag', partial ? 'warn' : full ? 'green' : 'neutral']}>{publicLabel}</span>
+        </div>
+        <div class="coverage-title">
+          <div>
+            <small>{full ? benchmark.metric : 'Recorded ' + unit(item)}</small>
+            <strong>{full ? quality(item) : coverage(item)}</strong>
+          </div>
+          {!full && r.passed != null && r.graded != null && (
+            <div>
+              <small>Resolved among graded</small>
+              <strong>
+                {format(r.passed)} of {format(r.graded)}
+              </strong>
+            </div>
+          )}
+          <div>
+            <small>Coverage</small>
+            <strong>{format(r.coverage * 100, '%', 2)}</strong>
+          </div>
+        </div>
+        <progress value={r.coverage} max={1} aria-label="Coverage"></progress>
+        <div class:list={['context-note', { warning: partial }]}>
+          <Info size={18} />
+          <p>
+            {partial
+              ? 'The run stopped early. ' +
+                format(r.expected - r.recorded) +
+                ' ' +
+                unit(item) +
+                ' have no saved result. The recorded subset has no overall score or rank.'
+              : full
+                ? 'This score is specific to the recorded harness and settings. Only runs with matching protocols should be compared.'
+                : 'This record is excluded from the published leaderboard. Inspect the settings and evidence below.'}
+          </p>
+        </div>
+        {comparability.flags.length > 0 && (
+          <div class="flex wrap">
+            {comparability.flags.map((flag) => (
+              <span class="tag neutral">{tags[flag] || flag.replaceAll('_', ' ')}</span>
+            ))}
+          </div>
+        )}
+      </section>
+      <Measurements name="Model" data={p} />
+      {p.judge && <Measurements name="Judge" data={p.judge} />}
+      <section class="surface report">
+        <h2>Test settings</h2>
+        <dl class="config-grid">
+          {info.map(([key, value]) => (
+            <div>
+              <dt>{key}</dt>
+              <dd>{value ?? '—'}</dd>
+            </div>
+          ))}
+        </dl>
+        {protocol.load && (
+          <>
+            <h3>Load profile</h3>
+            <dl class="config-grid">
+              {Object.entries(protocol.load).map(([key, value]) => (
+                <div>
+                  <dt>{key.replaceAll('_', ' ')}</dt>
+                  <dd>{Array.isArray(value) ? value.join(' · ') : value}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+      </section>
+      <section class="surface report">
+        <h2>Evidence</h2>
+        <p class="help">
+          The archive checked the publisher’s signature at intake. A hash identifies a record or input. It
+          cannot establish which weights were loaded or reproduce a result on its own.
+        </p>
+        <div class="hash-list">
+          {hashes.map(([key, value]) => (
+            <div>
+              <div class="grow">
+                <small>{key.replaceAll('_', ' ').replace('sha256', 'SHA-256')}</small>
+                <code>{value}</code>
+              </div>
+              <button class="icon-action" aria-label={'Copy ' + key} data-copy={value}>
+                <Copy size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+    <aside class="stack">
+      <section class="surface report">
+        <div class="flex">
+          <FileCheck2 size={19} />
+          <h3>Deployment</h3>
+        </div>
+        <dl class="side-list">
+          {facts.map(([key, value]) => (
+            <div>
+              <dt>{key}</dt>
+              <dd>{value || 'Undisclosed'}</dd>
+            </div>
+          ))}
+        </dl>
+        {repo && (
+          <a class="btn" href={repo} target="_blank" rel="noreferrer">
+            <Provider maker="Hugging Face" size={17} plain />
+            Hugging Face <ArrowUpRight size={15} />
+          </a>
+        )}
+        {m && (
+          <a class="link" href={'/models/' + m.id}>
+            View model <ArrowRight size={14} />
+          </a>
+        )}
+      </section>
+      <section class="pad stack surface">
+        <h3>What’s public</h3>
+        <p>
+          This summary includes aggregate counts and reviewed deployment details. Prompts, outputs, tool
+          arguments, service addresses and keys stay private.
+        </p>
+        <a class="link" href="/methodology#independent">
+          About these records <ArrowRight size={14} />
+        </a>
+      </section>
+    </aside>
+  </div>
+</Layout>

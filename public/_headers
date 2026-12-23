@@ -3,6 +3,14 @@
   Cache-Control: public, max-age=60, must-revalidate
 /index.html
   Cache-Control: public, max-age=60, must-revalidate
+/methodology
+  Cache-Control: public, max-age=60, must-revalidate
+/methodology/*
+  Cache-Control: public, max-age=60, must-revalidate
+/hardware/*
+  Cache-Control: public, max-age=60, must-revalidate
+/hardware
+  Cache-Control: public, max-age=60, must-revalidate
 /benchmarks
   Cache-Control: public, max-age=60, must-revalidate
 /benchmarks/*

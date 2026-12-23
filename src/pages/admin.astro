@@ -14,7 +14,7 @@ try {
 catch { unavailable = true; Astro.response.status = 503; }
 ---
 <Layout title="Editorial desk" noindex>
-  <header class="page-intro"><p class="eyebrow">Private / Editorial desk</p><h1>Admin stub.</h1><p class="lead">Review submitted claims and save structured drafts. Publication remains a reviewed content change and rebuild.</p></header>
+  <header class="page-intro"><p class="eyebrow">Private / Editorial desk</p><h1>Editorial desk</h1><p class="lead">Review submitted claims and save structured drafts. Community submissions stay private. Independent benchmark records use a separate signed review process.</p></header>
   {unavailable ? <p class="notice">Archive storage is unavailable. Check the database binding and migrations before continuing.</p> : <>
     <p class="notice">{claims.length} claims · {drafts.length} drafts. Verification is not connected. No administrative action can award verified status.</p>
     <section class="section"><div class="section-heading"><h2>Claim queue.</h2></div>

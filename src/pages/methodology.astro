@@ -1,0 +1,157 @@
+---
+import { FileJson, ArrowUpRight, Download, ArrowRight } from '@lucide/astro';
+import Layout from '../layouts/Layout.astro';
+import Provider from '../components/Provider.astro';
+import { studies } from '../../lib/references';
+import { boardURL, day, scores } from '../../lib/explorer';
+---
+
+<Layout title="Methodology and sources">
+  <div class="page-heading">
+    <div>
+      <h1>Methodology & sources</h1>
+      <p>
+        Every published percentage belongs to a specific test and report. Every independent result belongs to
+        a particular deployment and set of settings.
+      </p>
+    </div>
+    <div class="actions">
+      <a href="/api/scores" class="btn">
+        <FileJson size={15} />
+        JSON
+      </a>
+      <a class="btn primary" href="/api/scores?format=csv" download>
+        <Download size={15} />
+        Download CSV
+      </a>
+    </div>
+  </div>
+  <nav class="tabs guide-tabs" aria-label="Methodology">
+    <a href="#published">Published scores</a>
+    <a href="#independent">Archive runs</a>
+    <a href="#sources">Source reports</a>
+    <a href="#data">Using the data</a>
+  </nav>
+  <div class="guide">
+    <article class="surface report" id="published">
+      <h2>Published scores</h2>
+      <p>
+        We transcribed {scores} reported percentages from {studies.length} primary sources. A source can
+        include its own runs, re-evaluations of other models and numbers quoted from other publishers. Select
+        a source on the leaderboard to see the exact group of models included.
+      </p>
+      <h3>Read across a single row</h3>
+      <p>
+        A leaderboard ranks the available values for one metric, one test version and one source from highest
+        to lowest. Ties share a rank. The gap to the leader is measured in percentage points. Missing values
+        have no rank. The featured cards each show the best listed result in the linked source. The small bars
+        show that source’s reported values in ascending order.
+      </p>
+      <p>
+        The comparison view groups results by report. Different agent harnesses, sampling budgets, judges,
+        tool permissions and revised test cases can all change the result. Even within one published table
+        these choices may vary. Follow the links below before drawing conclusions from a small gap.
+      </p>
+      <h3>Model specifications</h3>
+      <p>
+        Total and active parameter counts follow the model publisher. Some releases count embeddings
+        differently. Open weights describe access to the weights. Check the repository for licensing and use
+        conditions. The archive links to Hugging Face for downloads.
+      </p>
+    </article>
+    <article class="surface report" id="independent">
+      <h2>Independent runs</h2>
+      <p>
+        A reviewed run includes the operator’s public model label, optional hardware and quantization,
+        benchmark release, harness, generation settings and measured coverage. The archive checks the source
+        signature and the record hash before accepting a summary. This authenticates the submission. It does
+        not independently verify the deployed weights or reproduce the evaluation.
+      </p>
+      <h3>Coverage and scoring</h3>
+      <p>
+        Each test has its own metric. For a pass or fail issue, resolved means the grader accepted the fix.
+        One issue can take many calls. The number of model calls never serves as the denominator of a quality
+        score. Coverage is the fraction of planned trials graded, or measured requests for load tests.
+      </p>
+      <p>
+        Samples, stopped runs and incomplete records stay outside rankings. For a stopped run, the count
+        resolved applies only to graded issues. We do not extrapolate it to the full test. To compare
+        independent scores we require matching protocol hashes, task selection, judge and planned trial count.
+      </p>
+      <h3>Timing and token use</h3>
+      <p>
+        First token includes the first qualifying reasoning, tool or text event. First visible text counts
+        only displayed text. Mean decode speed averages measured response rates. It does not describe total
+        throughput under load. Each count shows how many calls reported that field. The cache fraction uses
+        matched input and cached input. Reasoning tokens can already be included in output.
+      </p>
+      <h3>Historical and community records</h3>
+      <p>
+        Our historical ct-bench hardware records retain the original evidence and operator review status. A
+        community submission enters a separate private review queue. Receiving a challenge does not make a
+        result public or verified.
+      </p>
+      <a class="link" href="/results">
+        Explore archive runs <ArrowRight size={14} />
+      </a>
+    </article>
+  </div>
+  <section class="section" id="sources">
+    <div class="section-heading">
+      <h2>Source reports</h2>
+      <small>
+        {studies.length} reports · {scores} percentages
+      </small>
+    </div>
+    <div class="box-grid reports">
+      {studies.map((s) => (
+        <article class="box-card">
+          <div class="flex">
+            <Provider maker={s.publisher} size={38} />
+            <div>
+              <h3>{s.title}</h3>
+              <small>
+                {s.publisher} · {day(s.date)}
+              </small>
+            </div>
+          </div>
+          <p>{s.notes}</p>
+          <div class="between box-foot">
+            <a class="link" href={s.url} rel="noreferrer" target="_blank">
+              Source report <ArrowUpRight size={14} />
+            </a>
+            <a class="subtle-link" href={boardURL(s, s.rows[0]) + '#leaderboard'}>
+              {s.rows.length} benchmark rows <ArrowRight size={14} />
+            </a>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+  <section class="section surface report" id="data">
+    <h2>Using the data</h2>
+    <p>
+      Select CSV on a leaderboard to download its rows. Use the full export to keep the source, study date,
+      settings notes and model links beside each percentage. Public archive records expose the reviewed
+      summary only. Each hash identifies a specific record.
+    </p>
+    <div class="actions">
+      <a class="btn small" href="/api/scores">
+        Source tables
+      </a>
+      <a class="btn small" href="/api/results">
+        Archive results
+      </a>
+      <a class="btn small" href="/submit">
+        Submit a result
+      </a>
+    </div>
+    <p class="help">
+      Published values and names belong to the cited sources. Brand icons come from{' '}
+      <a class="link" href="https://github.com/lobehub/lobe-icons" target="_blank" rel="noreferrer">
+        Lobe Icons
+      </a>
+      . Names and logos identify the models and their publishers.
+    </p>
+  </section>
+</Layout>

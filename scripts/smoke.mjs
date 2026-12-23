@@ -71,7 +71,7 @@ async function smoke(directory) {
   });
   try {
     await ready();
-    for (const path of ['/', '/benchmarks', '/models/deepseek-v4-1-flash-1017', '/blog', '/blog/how-we-record-a-score', '/blog/reading-a-memory-estimate', '/blog/why-an-archive', '/submit']) {
+    for (const path of ['/', '/models', '/benchmarks', '/benchmarks/deepswe-1-1', '/compare', '/methodology', '/hardware', '/models/mistral-5-nano-preview', '/models/deepseek-v4-1-flash-1017', '/blog', '/blog/how-we-record-a-score', '/blog/reading-a-memory-estimate', '/blog/why-an-archive', '/submit']) {
       const response = await fetch(base + path);
       assert.equal(response.status, 200, path);
       assert.equal(response.headers.get('cache-control'), 'public, max-age=60, must-revalidate', path);
@@ -95,6 +95,32 @@ async function smoke(directory) {
         assert.match(await island.text(), /Claim intake is available/);
       }
     }
+    const status = await (await fetch(base + '/api/benchlab/status')).json();
+    assert.equal(status.signed_upload,true);
+    assert.match(status.key_id,/^[a-f0-9]{16}$/);
+    assert.equal((await post('/api/benchlab/draft',{})).status,401);
+    const records = await fetch(base + '/api/results');
+    assert.equal(records.status,200);
+    assert.deepEqual((await records.json()).items,[]);
+    assert.equal((await fetch(base+'/api/results/'+ '0'.repeat(64))).status,404);
+    assert.equal((await fetch(base+'/results/'+ '0'.repeat(64))).status,404);
+    assert.equal((await fetch(base+'/results')).headers.get('cache-control'),'no-store');
+    const chart=await (await fetch(base+'/?study=mistral-5-nano-preview&test=terminal-bench-4-1&view=chart')).text();
+    assert.match(chart,/Mistral 5 Nano Preview/);
+    assert.match(chart,/32\.8%/);
+    const csv=await fetch(base+'/api/scores?format=csv&study=inkling-2-small&test=deepswe-1-1');
+    assert.match(csv.headers.get('content-type')||'',/text\/csv/);
+    assert.equal((await csv.text()).trim().split('\r\n').length,8);
+    const query='?models=claude-opus-5-6,claude-sonnet-5-6&scope=common';
+    const shared=await (await fetch(base+'/api/scores'+query)).json();
+    assert.ok(shared.studies.length);
+    for(const report of shared.studies) {
+      assert.deepEqual(report.models.map(m=>m.id),['claude-opus-5-6','claude-sonnet-5-6']);
+      assert.ok(report.rows.every(r=>r.values.length===2&&r.values.every(n=>n!==null)));
+    }
+    const sharedCSV=await (await fetch(base+'/api/scores'+query+'&format=csv')).text();
+    assert.equal(sharedCSV.trim().split('\r\n').length,1+2*shared.studies.reduce((n,s)=>n+s.rows.length,0));
+    for(const missing of ['/models/not-a-model','/benchmarks/not-a-benchmark'])assert.equal((await fetch(base+missing)).status,404);
     assert.equal((await fetch(base + '/not-a-record')).status, 404);
     const unauthenticated = await fetch(base + '/admin');
     assert.equal(unauthenticated.status, 401);
@@ -105,7 +131,7 @@ async function smoke(directory) {
     const admin = await fetch(base + '/admin', { headers: { Authorization: auth } });
     assert.equal(admin.status, 200);
     assert.equal(admin.headers.get('cache-control'), 'no-store');
-    assert.match(await admin.text(), /Admin stub/);
+    assert.match(await admin.text(), /Editorial desk/);
 
     const run = JSON.parse(await readFile(new URL('../tests/fixtures/run-reference-8b.json', import.meta.url), 'utf8'));
     const claim = { submitter: 'Smoke test', model: 'reference-8b', endpoint: 'https://inference.example.com/v1', attestation: 'self-reported', run, consent: true };
