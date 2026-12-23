@@ -81,9 +81,12 @@ import { boardURL, day, scores } from '../../lib/explorer';
       <h3>Timing and token use</h3>
       <p>
         First token includes the first qualifying reasoning, tool or text event. First visible text counts
-        only displayed text. Mean decode speed averages measured response rates. It does not describe total
-        throughput under load. Each count shows how many calls reported that field. The cache fraction uses
-        matched input and cached input. Reasoning tokens can already be included in output.
+        only displayed text. Output per request second divides reported output by the time spent on the same
+        successful requests, including first-token wait. Concurrent requests each contribute their own
+        duration. Stream decode averages rates measured between the first and last streamed events. Buffered
+        tool arguments can arrive together and inflate the stream rate. Use a dedicated load test to estimate
+        throughput under concurrency. Each count shows how many calls reported that field. The cache fraction
+        uses matched input and cached input. Reasoning tokens can already be included in output.
       </p>
       <h3>Historical and community records</h3>
       <p>

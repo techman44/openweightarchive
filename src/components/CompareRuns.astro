@@ -1,6 +1,6 @@
 ---
 import { Info, ArrowUpRight, ArrowRight } from '@lucide/astro';
-import { canCompare, status, format, quality, coverage, system, day } from '../../lib/explorer';
+import { requestRate, canCompare, status, format, quality, coverage, system, day } from '../../lib/explorer';
 import type { PublishedRecord } from '../../lib/server/benchlab';
 interface Props {
   records: PublishedRecord[];
@@ -34,7 +34,8 @@ const rows = records.map((item) => {
     'Mean first token': format(p.average_ttft_ms, ' ms', 1),
     'Mean first visible text': format(p.average_visible_ms, ' ms'),
     'Mean thinking time': format(p.average_thinking_ms, ' ms'),
-    'Mean decode speed': format(p.average_tokens_s, ' tok/s', 1),
+    'Output per request second': format(requestRate(p)?.value, ' tok/s', 1),
+    'Mean stream decode': format(p.average_tokens_s, ' tok/s', 1),
     'Reported input': format(p.reported_totals.prompt_tokens),
     'Reported output': format(p.reported_totals.completion_tokens),
     'Reported reasoning': format(p.reported_totals.reasoning_tokens),

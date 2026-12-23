@@ -2,6 +2,7 @@
 import { ArrowUpRight, Cpu, CalendarDays } from '@lucide/astro';
 import {
   directory,
+  requestRate,
   sameModel,
   quant,
   system,
@@ -21,6 +22,7 @@ interface Props {
 const { item, selectable = false } = Astro.props;
 const { model, benchmark, result, performance } = item.record;
 const match = directory([item]).find((m) => sameModel(m, model));
+const paired = requestRate(performance);
 const label = status(item);
 const hasScore = item.record.comparability.full_score && result.score != null;
 ---
@@ -83,8 +85,8 @@ const hasScore = item.record.comparability.full_score && result.score != null;
       <b>{format(performance.average_ttft_ms, ' ms')}</b>
     </div>
     <div>
-      <small>Avg. decode</small>
-      <b>{format(performance.average_tokens_s, ' tok/s', 1)}</b>
+      <small>{paired ? 'Output per request second' : 'Avg. stream decode'}</small>
+      <b>{format(paired?.value ?? performance.average_tokens_s, ' tok/s', 1)}</b>
     </div>
   </div>
   <div class="run-foot">

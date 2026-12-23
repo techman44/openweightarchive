@@ -88,6 +88,7 @@ const measurements = z.object({
   calls: count, failed: count, truncated: count,
   average_ttft_ms: timing, average_visible_ms: timing, average_thinking_ms: timing,
   average_elapsed_ms: timing, average_tpot_ms: timing, average_tokens_s: timing,
+  request_window: z.object({calls: positive, completion_tokens: count, elapsed_us: positive}).strict().optional(),
   cache_ratio: ratio.nullable(),
   totals: z.record(z.enum(counters), count.nullable()),
   reported_totals: z.record(z.enum(counters), count.nullable()),
@@ -151,6 +152,16 @@ function metricsConsistent(m: z.infer<typeof measurements>): boolean {
     const n = m.coverage[field];
     if ((n === 0) !== (m.reported_totals[field] === null)) return false;
     if (m.totals[field] !== (n === m.calls ? m.reported_totals[field] : null)) return false;
+  }
+  if(m.request_window){
+    const {calls,completion_tokens,elapsed_us}=m.request_window;
+    if(calls>Math.min(m.calls-m.failed,m.coverage.completion_tokens,m.coverage.elapsed_ms))return false;
+    const reported=m.reported_totals.completion_tokens;
+    if(reported===null||completion_tokens>reported||(calls===m.coverage.completion_tokens && completion_tokens!==reported))return false;
+    if(m.average_elapsed_ms===null)return false;
+    // The producer stores millisecond durations to three decimal places.
+    const totalMicros=m.average_elapsed_ms*m.coverage.elapsed_ms*1000;
+    if(elapsed_us>totalMicros+1 || (calls===m.coverage.elapsed_ms&&Math.abs(elapsed_us-totalMicros)>1))return false;
   }
   return times.every((field) => (m.coverage[field] === 0) === (m[`average_${field}`] === null));
 }

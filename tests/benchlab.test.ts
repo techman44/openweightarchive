@@ -1,4 +1,4 @@
-import {canCompare,status,quality,sameModel,directory} from '../lib/explorer.ts';
+import {requestRate,canCompare,status,quality,sameModel,directory} from '../lib/explorer.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -112,6 +112,23 @@ async function signing() {
   }
   return { publicKey, endpoint, request };
 }
+
+test('output rate uses paired coverage and drops unverifiable legacy rates',async()=>{
+  const record=sample(),p=record.performance;
+  assert.deepEqual(requestRate(p),{value:40000/(211*4),count:4});
+  p.coverage.completion_tokens=3;
+  p.totals.completion_tokens=null;
+  assert.equal(requestRate(p),null);
+  p.request_window={calls:3,completion_tokens:40,elapsed_us:800000};
+  const valid=stamp(record);
+  assert.deepEqual(await reviewedRecord(valid),valid);
+  assert.deepEqual(requestRate(p),{value:50,count:3});
+  for(const wrong of [{calls:4},{calls:0},{completion_tokens:39},{elapsed_us:0},{elapsed_us:1000000}]){
+    const changed=structuredClone(record);
+    Object.assign(changed.performance.request_window!,wrong);
+    assert.equal(await reviewedRecord(stamp(changed)),null);
+  }
+});
 
 test('strict aggregate schema keeps reviewed partial grades separate from complete scores', async () => {
   const ok = stamp(sample());
